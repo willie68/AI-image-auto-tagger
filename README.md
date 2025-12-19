@@ -35,6 +35,3 @@ Steps to run:
 
 ## Disclaimer
 This has been thoroughly tested, but still do be savvy and back up before running, and report issues if any.
-
-## Was this free tool useful to you?
-[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/Q5Q41J7Y2M)
