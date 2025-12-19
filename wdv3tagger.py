@@ -6,10 +6,14 @@ import sys
 import pandas as pd
 import onnxruntime as rt
 from PIL import Image
+import threading
+import concurrent.futures
 import huggingface_hub
 from exiftool import ExifToolHelper
 from xmphandler import XMPHandler
 
+# ui needed to control some print statements
+ui = False
 #increase CSV limit for Flag report
 max_int = sys.maxsize
 while True:
@@ -136,39 +140,6 @@ def validate_file_format(file_path: str, output_to) -> tuple:
     if output_to == "Metadata" and ext == "bmp":
         msg = "BMP metadata not supported"
         return (False, msg, file_path)
-    
-    try:
-        with ExifToolHelper(encoding="utf-8") as et:
-            metadata = et.get_tags([file_path], 'File:MIMEType')[0]
-            actual_mime = metadata.get('File:MIMEType', '')
-    except Exception as e:
-        msg = f"Error reading metadata: {str(e)}"
-        return (False, msg, file_path)
-    
-    # Check if the actual MIME type is supported
-    if actual_mime not in type_map.values():
-        msg = f"Unsupported format: {actual_mime}"
-        return (False, msg, file_path)
-
-    # Attempt to correct the extension
-    correct_ext = check_extension(actual_mime, ext)
-    if ext != correct_ext:
-        if correct_ext:
-            new_file_path = os.path.splitext(file_path)[0] + '.' + correct_ext
-            if not os.path.exists(new_file_path):
-                try:
-                    os.rename(file_path, new_file_path)
-                    print(f"Auto-corrected extension: Renamed '{os.path.basename(file_path)}' to '{os.path.basename(new_file_path)}'")
-                    return (True, None, new_file_path)
-                except Exception as e:
-                    msg = f"Error correcting extension: {str(e)}"
-                    return (False, msg, file_path)
-            else:
-                msg = f"Format mismatch: {os.path.basename(file_path)} has .{ext} extension but actual format is {actual_mime} and renaming would overwrite an existing file."
-                return (False, msg, file_path)
-        else:
-            msg = f"Format mismatch: {os.path.basename(file_path)} has .{ext} extension but actual format is {actual_mime}. Could not determine correct extension."
-            return (False, msg, file_path)
 
     return (True, None, file_path)
 
@@ -186,9 +157,11 @@ def tag_images(image_folder, recursive=True, general_thresh=0.35, character_thre
 
     if output_to == "Text":
         os.makedirs(output_path, exist_ok=True)
+    
+    # Load model and tags
     model, tag_data, target_size = load_model_and_tags(VIT_MODEL_DSV3_REPO)
 
-    # Process each image in the folder / Proses setiap gambar dalam folder
+    # Process each image in the folder
     processed_files = []
     skipped_files = []
 
@@ -268,10 +241,8 @@ def tag_images(image_folder, recursive=True, general_thresh=0.35, character_thre
             except Exception as e:
                 print(f"Error processing {image_path}: {str(e)}")
 
-
     # Yield image paths with validated file formats
-    def get_image_paths(img_folder: str, recurse: bool) -> iter:
-        
+    def get_image_paths(img_folder: str, recurse: bool) -> iter:  
         if recurse:
             for root, _, files in os.walk(img_folder):
                 for file in files:
@@ -296,23 +267,29 @@ def tag_images(image_folder, recursive=True, general_thresh=0.35, character_thre
                         continue
                     yield file_path
 
-    try:
-        for image_path in get_image_paths(image_folder, recursive):
+    # Lock to protect shared lists when using threads
+    lock = threading.Lock()
+
+    def do_image_file(image_path,image_folder, output_to, remove_separator, hierarchical_prefix, overwrite_tags):
             try:
                 if overwrite_tags == False:
                     if output_to == "XMP":
                         sidecar_files = XMPHandler.get_xmp_sidecars_for_image(image_path)
                         if len(sidecar_files) > 0:
                             print(f"Skipping {image_path}: XMP sidecar already exists and overwrite is disabled.")
-                            skipped_files.append(os.path.basename(image_path))
-                            continue
+                            if ui:
+                                with lock:
+                                    skipped_files.append(os.path.basename(image_path))
+                            return
                     if output_to == "Text":
                         caption_dir = os.path.join(output_path, os.path.relpath(os.path.dirname(image_path), image_folder))
                         caption_file_path = os.path.join(caption_dir, f"{os.path.splitext(os.path.basename(image_path))[0]}.txt")
                         if os.path.exists(caption_file_path):
                             print(f"Skipping {image_path}: Caption text file already exists and overwrite is disabled.")
-                            skipped_files.append(os.path.basename(image_path))
-                            continue
+                            if ui:
+                                with lock:
+                                    skipped_files.append(os.path.basename(image_path))
+                            return
                         
                 with Image.open(image_path) as image:
                     processed_image = prepare_image(image, target_size)
@@ -325,11 +302,40 @@ def tag_images(image_folder, recursive=True, general_thresh=0.35, character_thre
 
                 process_image_file(image_path, image_folder, output_to, remove_separator, final_tags, hierarchical_prefix, overwrite_tags)
 
-                if os.path.basename(image_path) not in skipped_files:
-                    processed_files.append(os.path.basename(image_path))
+                if ui:
+                    base = os.path.basename(image_path)
+                    with lock:
+                        if base not in skipped_files:
+                            processed_files.append(base)
             except Exception as e:
                 print(f"Error processing {image_path}: {str(e)}")
-                skipped_files.append(os.path.basename(image_path))
+                if ui:
+                    with lock:
+                        skipped_files.append(os.path.basename(image_path))
+    # main methode
+    try:
+        # Use a thread pool to process images in parallel (max 5 workers)
+        with concurrent.futures.ThreadPoolExecutor(max_workers=5) as executor:
+            futures = []
+            for image_path in get_image_paths(image_folder, recursive):
+                futures.append(
+                    executor.submit(
+                        do_image_file,
+                        image_path,
+                        image_folder,
+                        output_to,
+                        remove_separator,
+                        hierarchical_prefix,
+                        overwrite_tags,
+                    )
+                )
+
+            # Collect results and report any worker exceptions
+            for fut in concurrent.futures.as_completed(futures):
+                try:
+                    fut.result()
+                except Exception as e:
+                    print(f"Error in worker: {str(e)}")
     except FileNotFoundError:
         error_message = f"Error: The specified directory does not exist."
         print(error_message)
@@ -365,4 +371,5 @@ iface = gr.Interface(
 )
 
 if __name__ == "__main__":
+    ui = True
     iface.launch(inbrowser=True)
