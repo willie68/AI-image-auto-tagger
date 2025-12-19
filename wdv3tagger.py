@@ -272,6 +272,7 @@ def tag_images(image_folder, recursive=True, general_thresh=0.35, character_thre
 
     def do_image_file(image_path,image_folder, output_to, remove_separator, hierarchical_prefix, overwrite_tags):
             try:
+                print(f"Processing {image_path}...")
                 if overwrite_tags == False:
                     if output_to == "XMP":
                         sidecar_files = XMPHandler.get_xmp_sidecars_for_image(image_path)

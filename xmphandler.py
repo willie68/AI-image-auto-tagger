@@ -123,7 +123,7 @@ class XMPHandler:
         desc = soup("rdf:Description")[0]
         desc["xmpMM:DerivedFrom"] = basename
         
-        print(f"Creating XMP sidecar file at {xmp_name}")
+        # print(f"Creating XMP sidecar file at {xmp_name}")
         with open(xmp_name, 'w') as f:
             f.write(str(soup))
             
@@ -227,7 +227,7 @@ class XMPHandler:
 
     def save(self) -> None:
         """Save the XMP file to disk"""
-        print(f"Writing to {self.path}")
+        # print(f"Writing to {self.path}")
         
         if len(str(self.soup)) == 0:
             print("ERROR: Soup creation failed. Not writing XMP file")
