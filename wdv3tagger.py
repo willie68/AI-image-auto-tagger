@@ -315,8 +315,8 @@ def tag_images(image_folder, recursive=True, general_thresh=0.35, character_thre
                         skipped_files.append(os.path.basename(image_path))
     # main methode
     try:
-        # Use a thread pool to process images in parallel (max 5 workers)
-        with concurrent.futures.ThreadPoolExecutor(max_workers=5) as executor:
+        # Use a thread pool to process images in parallel (max 10 workers)
+        with concurrent.futures.ThreadPoolExecutor(max_workers=10) as executor:
             futures = []
             for image_path in get_image_paths(image_folder, recursive):
                 futures.append(
