@@ -11,6 +11,7 @@ import concurrent.futures
 import huggingface_hub
 from exiftool import ExifToolHelper
 from xmphandler import XMPHandler
+from typing import Iterator
 
 # ui needed to control some print statements
 ui = False
@@ -25,6 +26,12 @@ while True:
 
 # Define the path to save the text files / Lokasi untuk menyimpan output tags (.txt)
 output_path = './captions/'
+
+# Minimum file size in bytes - files smaller than this will be skipped
+MIN_FILE_SIZE_BYTES = 1024  # 1 KB
+
+# Maximum number of parallel worker threads for image processing
+MAX_WORKER_THREADS = 10
 
 # Specific model repository from SmilingWolf's collection / Repository Default vit tagger v3
 VIT_MODEL_DSV3_REPO = "SmilingWolf/wd-vit-tagger-v3"
@@ -50,24 +57,41 @@ def download_model(model_repo):
 # Load model and labels
 # Image preprocessing function / Memproses gambar
 def prepare_image(image, target_size):
-    canvas = Image.new("RGBA", image.size, (255, 255, 255))
-    canvas.paste(image, mask=image.split()[3] if image.mode == 'RGBA' else None)
-    image = canvas.convert("RGB")
-
-    # Pad image to a square
-    max_dim = max(image.size)
-    pad_left = (max_dim - image.size[0]) // 2
-    pad_top = (max_dim - image.size[1]) // 2
-    padded_image = Image.new("RGB", (max_dim, max_dim), (255, 255, 255))
-    padded_image.paste(image, (pad_left, pad_top))
-
-    # Resize
-    padded_image = padded_image.resize((target_size, target_size), Image.BICUBIC)
-
-    # Convert to numpy array
-    image_array = np.asarray(padded_image, dtype=np.float32)[..., [2, 1, 0]]
+    canvas = None
+    image_rgb = None
+    padded_image = None
+    resized_image = None
     
-    return np.expand_dims(image_array, axis=0) # Add batch dimension
+    try:
+        canvas = Image.new("RGBA", image.size, (255, 255, 255))
+        canvas.paste(image, mask=image.split()[3] if image.mode == 'RGBA' else None)
+        image_rgb = canvas.convert("RGB")
+
+        # Pad image to a square
+        max_dim = max(image_rgb.size)
+        pad_left = (max_dim - image_rgb.size[0]) // 2
+        pad_top = (max_dim - image_rgb.size[1]) // 2
+        padded_image = Image.new("RGB", (max_dim, max_dim), (255, 255, 255))
+        padded_image.paste(image_rgb, (pad_left, pad_top))
+
+        # Resize
+        resized_image = padded_image.resize((target_size, target_size), Image.Resampling.LANCZOS)
+
+        # Convert to numpy array BEFORE closing images
+        image_array = np.asarray(resized_image, dtype=np.float32)[..., [2, 1, 0]]
+        result = np.expand_dims(image_array, axis=0) # Add batch dimension
+        
+        return result
+    finally:
+        # Always close intermediate images to prevent memory leaks
+        if canvas is not None:
+            canvas.close()
+        if image_rgb is not None:
+            image_rgb.close()
+        if padded_image is not None:
+            padded_image.close()
+        if resized_image is not None:
+            resized_image.close()
 
 class LabelData:
     def __init__(self, names, rating, general, character):
@@ -197,8 +221,17 @@ def tag_images(image_folder, recursive=True, general_thresh=0.35, character_thre
                     params=["-P", "-overwrite_original"]
                 )
             print(f"Successfully added tags to {image_path}")
+        except FileNotFoundError:
+            print(f"ERROR: ExifTool not found. Please install exiftool.")
+            raise
+        except PermissionError:
+            print(f"ERROR: Permission denied for {image_path}")
+            import traceback
+            traceback.print_exc()
         except Exception as e:
-            print(f"Error processing {image_path}: {str(e)}")
+            import traceback
+            print(f"ERROR processing metadata for {image_path}: {str(e)}")
+            traceback.print_exc()
 
     def process_image_file(image_path, image_folder, output_to, remove_separator, final_tags, hierarchical_prefix, overwrite_tags):
         relative_path = os.path.relpath(image_path, image_folder)
@@ -222,8 +255,14 @@ def tag_images(image_folder, recursive=True, general_thresh=0.35, character_thre
                 with open(caption_file_path, 'w', encoding='utf-8') as f:
                     f.write(final_tags_str)
                     print(f"Successfully processed {caption_file_path}")
+            except PermissionError:
+                print(f"ERROR: Permission denied writing to {caption_file_path}")
+                import traceback
+                traceback.print_exc()
             except Exception as e:
-                print(f"Error processing {caption_file_path}: {str(e)}")
+                import traceback
+                print(f"ERROR writing caption file {caption_file_path}: {str(e)}")
+                traceback.print_exc()
         if output_to == "XMP":
             try:
                 sidecar_files = XMPHandler.get_xmp_sidecars_for_image(image_path)
@@ -239,10 +278,12 @@ def tag_images(image_folder, recursive=True, general_thresh=0.35, character_thre
                     handler.save()
                     
             except Exception as e:
-                print(f"Error processing {image_path}: {str(e)}")
+                import traceback
+                print(f"ERROR processing XMP for {image_path}: {str(e)}")
+                traceback.print_exc()
 
     # Yield image paths with validated file formats
-    def get_image_paths(img_folder: str, recurse: bool) -> iter:  
+    def get_image_paths(img_folder: str, recurse: bool) -> Iterator[str]:  
         if recurse:
             for root, _, files in os.walk(img_folder):
                 for file in files:
@@ -250,9 +291,10 @@ def tag_images(image_folder, recursive=True, general_thresh=0.35, character_thre
                     if os.path.isfile(file_path):
                         valid, msg, file_path = validate_file_format(file_path, output_to)
                         if not valid:
-                            if msg != "":
-                                print(f"Skipping {file_path}: {msg}")
-                            skipped_files.append(os.path.basename(file_path))
+                            with lock:
+                                skipped_files.append(os.path.basename(file_path))
+                                if len(skipped_files) % 100 == 0:
+                                    print(".", end="", flush=True)
                             continue
                         yield file_path
         else:
@@ -261,40 +303,90 @@ def tag_images(image_folder, recursive=True, general_thresh=0.35, character_thre
                 if os.path.isfile(file_path):   
                     valid, msg, file_path = validate_file_format(file_path, output_to)
                     if not valid:
-                        if msg != "":
-                            print(f"Skipping {file_path}: {msg}")
-                        skipped_files.append(os.path.basename(file_path))
+                        with lock:
+                            skipped_files.append(os.path.basename(file_path))
+                            if len(skipped_files) % 100 == 0:
+                                print(".", end="", flush=True)
                         continue
                     yield file_path
 
     # Lock to protect shared lists when using threads
     lock = threading.Lock()
 
+    def run_inference_with_timeout(processed_image, timeout=60):
+        """Run model inference with timeout protection"""
+        result_container = []
+        
+        def _run_inference():
+            try:
+                result = model.run(None, {model.get_inputs()[0].name: processed_image})[0]
+                result_container.append(result)
+            except Exception as e:
+                result_container.append(e)
+        
+        inference_thread = threading.Thread(target=_run_inference, daemon=True)
+        inference_thread.start()
+        inference_thread.join(timeout=timeout)
+        
+        if inference_thread.is_alive():
+            raise TimeoutError(f"Model inference timed out after {timeout} seconds")
+        
+        if not result_container:
+            raise RuntimeError("Inference failed without producing results")
+        
+        result = result_container[0]
+        if isinstance(result, Exception):
+            raise result
+        
+        return result
+
     def do_image_file(image_path,image_folder, output_to, remove_separator, hierarchical_prefix, overwrite_tags):
             try:
-                print(f"Processing {image_path}...")
+                # Check file size before processing
+                file_size = os.path.getsize(image_path)
+                if file_size < MIN_FILE_SIZE_BYTES:
+                    print(f"Skipping {image_path}: File size too small ({file_size} bytes)")
+                    if ui:
+                        with lock:
+                            skipped_files.append(os.path.basename(image_path))
+                    return
+                
                 if overwrite_tags == False:
                     if output_to == "XMP":
                         sidecar_files = XMPHandler.get_xmp_sidecars_for_image(image_path)
                         if len(sidecar_files) > 0:
-                            print(f"Skipping {image_path}: XMP sidecar already exists and overwrite is disabled.")
                             if ui:
                                 with lock:
                                     skipped_files.append(os.path.basename(image_path))
+                                    if len(skipped_files) % 100 == 0:
+                                        print(".", end="", flush=True)
                             return
                     if output_to == "Text":
                         caption_dir = os.path.join(output_path, os.path.relpath(os.path.dirname(image_path), image_folder))
                         caption_file_path = os.path.join(caption_dir, f"{os.path.splitext(os.path.basename(image_path))[0]}.txt")
                         if os.path.exists(caption_file_path):
-                            print(f"Skipping {image_path}: Caption text file already exists and overwrite is disabled.")
                             if ui:
                                 with lock:
                                     skipped_files.append(os.path.basename(image_path))
+                                    if len(skipped_files) % 100 == 0:
+                                        print(".", end="", flush=True)
                             return
+                
+                print(f"Processing {image_path}...")
                         
                 with Image.open(image_path) as image:
                     processed_image = prepare_image(image, target_size)
-                    preds = model.run(None, {model.get_inputs()[0].name: processed_image})[0]
+                    
+                    # Validate processed image
+                    if processed_image is None:
+                        raise ValueError(f"Image preprocessing failed for {image_path}")
+                    
+                    expected_shape = (1, target_size, target_size, 3)
+                    if processed_image.shape != expected_shape:
+                        raise ValueError(f"Invalid image dimensions: {processed_image.shape}, expected {expected_shape}")
+                    
+                    # Run inference with timeout protection
+                    preds = run_inference_with_timeout(processed_image, timeout=60)
 
                 final_tags = process_predictions_with_thresholds(
                     preds, tag_data, character_thresh, general_thresh,
@@ -308,15 +400,24 @@ def tag_images(image_folder, recursive=True, general_thresh=0.35, character_thre
                     with lock:
                         if base not in skipped_files:
                             processed_files.append(base)
+            except TimeoutError as e:
+                print(f"TIMEOUT: {image_path} took too long to process: {str(e)}")
+                print("This image may be corrupted or extremely complex. Skipping...")
+                if ui:
+                    with lock:
+                        skipped_files.append(os.path.basename(image_path))
             except Exception as e:
-                print(f"Error processing {image_path}: {str(e)}")
+                import traceback
+                print(f"ERROR processing {image_path}: {str(e)}")
+                print("Full traceback:")
+                traceback.print_exc()
                 if ui:
                     with lock:
                         skipped_files.append(os.path.basename(image_path))
     # main methode
     try:
-        # Use a thread pool to process images in parallel (max 10 workers)
-        with concurrent.futures.ThreadPoolExecutor(max_workers=10) as executor:
+        # Use a thread pool to process images in parallel
+        with concurrent.futures.ThreadPoolExecutor(max_workers=MAX_WORKER_THREADS) as executor:
             futures = []
             for image_path in get_image_paths(image_folder, recursive):
                 futures.append(
@@ -336,7 +437,9 @@ def tag_images(image_folder, recursive=True, general_thresh=0.35, character_thre
                 try:
                     fut.result()
                 except Exception as e:
-                    print(f"Error in worker: {str(e)}")
+                    import traceback
+                    print(f"ERROR in worker thread: {str(e)}")
+                    traceback.print_exc()
     except FileNotFoundError:
         error_message = f"Error: The specified directory does not exist."
         print(error_message)
