@@ -1,3 +1,4 @@
+@echo off
 echo starting venv
 call venv\Scripts\activate
 echo starting indexing

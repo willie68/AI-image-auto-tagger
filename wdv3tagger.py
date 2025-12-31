@@ -5,13 +5,17 @@ import csv
 import sys
 import pandas as pd
 import onnxruntime as rt
-from PIL import Image
+from PIL import Image, ImageFile
+
 import threading
 import concurrent.futures
 import huggingface_hub
 from exiftool import ExifToolHelper
 from xmphandler import XMPHandler
 from typing import Iterator
+
+# Allow loading of truncated images (fixes "image file is truncated" errors)
+ImageFile.LOAD_TRUNCATED_IMAGES = True
 
 # ui needed to control some print statements
 ui = False
