@@ -4,6 +4,7 @@ import numpy as np
 import csv
 import sys
 import pandas as pd
+import torch
 import onnxruntime as rt
 from PIL import Image, ImageFile
 

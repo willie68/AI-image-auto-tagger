@@ -221,6 +221,9 @@ python server.py
 ### ExifTool not found
 Install ExifTool from https://exiftool.org and add to PATH, or run as admin.
 
+### CUDA not availble
+Ensure compatible NVIDIA GPU and correct PyTorch version with CUDA support. For Cuda 13, see https://onnxruntime.ai/docs/install/#nightly-for-cuda-13x
+
 ## Disclaimer
 
 Thoroughly tested on Windows. Always back up your image collection before batch processing. Report issues if any.
