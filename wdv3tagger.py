@@ -3,6 +3,7 @@ import gradio as gr
 import numpy as np
 import csv
 import sys
+import json
 import pandas as pd
 import torch
 import onnxruntime as rt
@@ -38,10 +39,48 @@ MIN_FILE_SIZE_BYTES = 1024  # 1 KB
 # Maximum number of parallel worker threads for image processing
 MAX_WORKER_THREADS = 10
 
-# Specific model repository from SmilingWolf's collection / Repository Default vit tagger v3
-VIT_MODEL_DSV3_REPO = "SmilingWolf/wd-vit-tagger-v3"
+# Model configuration
+class ModelConfig:
+    """Configuration for an image tagging model"""
+    def __init__(self, name: str, repo: str, label_filename: str, subfolder: str, target_size: int, input_format: str):
+        self.name = name
+        self.repo = repo
+        self.label_filename = label_filename
+        self.subfolder = subfolder
+        self.target_size = target_size
+        self.input_format = input_format
+
+# Available models
+MODELS = {
+    "wd-v3": ModelConfig(
+        name="SmilingWolf/wd-vit-tagger-v3",
+        repo="SmilingWolf/wd-vit-tagger-v3",
+        label_filename="selected_tags.csv",
+        subfolder="",
+        target_size=448,
+        input_format="NHWC"
+    ),
+    "cl-tagger": ModelConfig(
+        name="cella110n/cl_tagger",
+        repo="cella110n/cl_tagger",
+        label_filename="tag_mapping.json",
+        subfolder="cl_tagger_1_02",
+        target_size=448,
+        input_format="NCHW"
+    )
+}
+
+# Select active model - change this to switch between models
+ACTIVE_MODEL = "cl-tagger"  # Options: "wd-v3" or "cl-tagger"
+CURRENT_MODEL = MODELS[ACTIVE_MODEL]
+
+# Convenience aliases for backward compatibility
+VIT_MODEL_DSV3_REPO = CURRENT_MODEL.repo
+LABEL_FILENAME = CURRENT_MODEL.label_filename
+SUBFOLDER = CURRENT_MODEL.subfolder
+TARGET_SIZE = CURRENT_MODEL.target_size
+INPUT_FORMAT = CURRENT_MODEL.input_format
 MODEL_FILENAME = "model.onnx"
-LABEL_FILENAME = "selected_tags.csv"
 
 # File extension support and MIME type mapping
 type_map = {
@@ -55,13 +94,25 @@ type_map = {
 
 # Download the model and labels
 def download_model(model_repo):
-    csv_path = huggingface_hub.hf_hub_download(model_repo, LABEL_FILENAME)
-    model_path = huggingface_hub.hf_hub_download(model_repo, MODEL_FILENAME)
+    csv_path = huggingface_hub.hf_hub_download(model_repo, LABEL_FILENAME, subfolder=SUBFOLDER)
+    model_path = huggingface_hub.hf_hub_download(model_repo, MODEL_FILENAME, subfolder=SUBFOLDER)
     return csv_path, model_path
 
 # Load model and labels
 # Image preprocessing function / Memproses gambar
-def prepare_image(image, target_size):
+def prepare_image(image, target_size, input_format="NHWC"):
+    """
+    Prepare image for model inference.
+    
+    Args:
+        image: PIL Image object
+        target_size: Target size for resizing (e.g., 448 or 224)
+        input_format: Either "NHWC" (batch, height, width, channels) or 
+                     "NCHW" (batch, channels, height, width)
+    
+    Returns:
+        numpy array formatted according to input_format
+    """
     canvas = None
     image_rgb = None
     padded_image = None
@@ -84,7 +135,15 @@ def prepare_image(image, target_size):
 
         # Convert to numpy array BEFORE closing images
         image_array = np.asarray(resized_image, dtype=np.float32)[..., [2, 1, 0]]
-        result = np.expand_dims(image_array, axis=0) # Add batch dimension
+        
+        # Format according to model requirements
+        if input_format.upper() == "NCHW":
+            # Channels first: (batch, channels, height, width)
+            result = np.expand_dims(image_array, axis=0)  # (height, width, channels) -> (1, height, width, channels)
+            result = np.transpose(result, (0, 3, 1, 2))   # (1, height, width, channels) -> (1, channels, height, width)
+        else:
+            # Channels last (default): (batch, height, width, channels)
+            result = np.expand_dims(image_array, axis=0)  # Add batch dimension
         
         return result
     finally:
@@ -105,8 +164,8 @@ class LabelData:
         self.general = general
         self.character = character
 
-def load_model_and_tags(model_repo):
-    csv_path, model_path = download_model(model_repo)
+def load_tags_from_csv(csv_path: str) -> LabelData:
+    """Load tags from CSV format (selected_tags.csv)"""
     df = pd.read_csv(csv_path)
     tag_data = LabelData(
         names=df["name"].tolist(),
@@ -114,6 +173,65 @@ def load_model_and_tags(model_repo):
         general=list(np.where(df["category"] == 0)[0]),
         character=list(np.where(df["category"] == 4)[0]),
     )
+    return tag_data
+
+def load_tags_from_json(json_path: str) -> LabelData:
+    """Load tags from JSON format (tag_mapping.json)
+    
+    Expected JSON structure:
+    {
+        "0": {"tag": "tag_name", "category": "Rating|General|Character"},
+        "1": {"tag": "another_tag", "category": "General"},
+        ...
+    }
+    """
+    with open(json_path, 'r', encoding='utf-8') as f:
+        tag_mapping = json.load(f)
+    
+    # Convert JSON structure to arrays indexed by position
+    names = []
+    rating_indices = []
+    general_indices = []
+    character_indices = []
+    
+    # Sort by numeric key to maintain order
+    for idx_str in sorted(tag_mapping.keys(), key=lambda x: int(x)):
+        idx = int(idx_str)
+        entry = tag_mapping[idx_str]
+        tag_name = entry.get("tag", "")
+        category = entry.get("category", "").lower()
+        
+        # Ensure names list is long enough
+        while len(names) <= idx:
+            names.append("")
+        names[idx] = tag_name
+        
+        # Categorize based on category field
+        if category == "rating":
+            rating_indices.append(idx)
+        elif category == "character":
+            character_indices.append(idx)
+        else:  # "general" or any other category defaults to general
+            general_indices.append(idx)
+    
+    tag_data = LabelData(
+        names=names,
+        rating=rating_indices,
+        general=general_indices,
+        character=character_indices,
+    )
+    return tag_data
+
+def load_model_and_tags(model_repo):
+    csv_path, model_path = download_model(model_repo)
+    
+    # Check if label file is JSON or CSV
+    if csv_path.lower().endswith('.json'):
+        print(f"Loading tags from JSON: {csv_path}")
+        tag_data = load_tags_from_json(csv_path)
+    else:
+        print(f"Loading tags from CSV: {csv_path}")
+        tag_data = load_tags_from_csv(csv_path)
     # CUDA/CPU check and reporting
     cuda_available = False
     try:
@@ -135,9 +253,15 @@ def load_model_and_tags(model_repo):
                               providers=providers,
                               sess_options=sess_options)
     print(f"Initialized with: {model.get_providers()}")
-    target_size = model.get_inputs()[0].shape[2]
+    
+    # Debug: Print model input info
+    input_info = model.get_inputs()[0]
+    print(f"\nModel Input Info:")
+    print(f"  Name: {input_info.name}")
+    print(f"  Shape: {input_info.shape}")
+    print(f"  Type: {input_info.type}")
 
-    return model, tag_data, target_size
+    return model, tag_data, TARGET_SIZE, INPUT_FORMAT
 
 # Gather all tags as per user settings
 def process_predictions_with_thresholds(preds, tag_data, character_thresh, general_thresh, hide_rating_tags, character_tags_first):
@@ -181,7 +305,7 @@ def tag_images(image_folder, recursive=True, general_thresh=0.35, character_thre
         os.makedirs(output_path, exist_ok=True)
     
     # Load model and tags
-    model, tag_data, target_size = load_model_and_tags(VIT_MODEL_DSV3_REPO)
+    model, tag_data, target_size, input_format = load_model_and_tags(VIT_MODEL_DSV3_REPO)
 
     # Process each image in the folder
     processed_files = []
@@ -375,13 +499,18 @@ def tag_images(image_folder, recursive=True, general_thresh=0.35, character_thre
                 print(f"Processing {image_path}...")
                         
                 with Image.open(image_path) as image:
-                    processed_image = prepare_image(image, target_size)
+                    processed_image = prepare_image(image, target_size, input_format)
                     
                     # Validate processed image
                     if processed_image is None:
                         raise ValueError(f"Image preprocessing failed for {image_path}")
                     
-                    expected_shape = (1, target_size, target_size, 3)
+                    # Validate shape based on input format
+                    if input_format.upper() == "NCHW":
+                        expected_shape = (1, 3, target_size, target_size)
+                    else:
+                        expected_shape = (1, target_size, target_size, 3)
+                    
                     if processed_image.shape != expected_shape:
                         raise ValueError(f"Invalid image dimensions: {processed_image.shape}, expected {expected_shape}")
                     

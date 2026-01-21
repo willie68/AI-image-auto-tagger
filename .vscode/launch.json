@@ -20,6 +20,17 @@
                 "-f",
                 "st"
             ]
+        },
+        {
+            "name": "FastAPI Server (port 8765)",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "server.py",
+            "console": "integratedTerminal",
+            "args": [
+                "--port",
+                "8765"
+            ]
         }
     ]
 }

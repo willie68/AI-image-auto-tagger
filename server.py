@@ -12,11 +12,50 @@ import argparse
 import os
 from typing import Optional, Any
 
+def categorize_and_sort_tags(tags: list[str], tag_data) -> dict[str, list[str]]:
+    """
+    Categorize tags by their type and sort alphabetically within each category.
+    
+    Args:
+        tags: List of tag names
+        tag_data: LabelData object with category indices
+    
+    Returns:
+        Dictionary with keys 'general', 'character', 'rating' containing sorted tag lists
+    """
+    tag_data_names = tag_data.names
+    categorized = {
+        "general": [],
+        "character": [],
+        "rating": []
+    }
+    
+    for tag in tags:
+        try:
+            tag_idx = tag_data_names.index(tag)
+            if tag_idx in tag_data.general:
+                categorized["general"].append(tag)
+            elif tag_idx in tag_data.character:
+                categorized["character"].append(tag)
+            elif tag_idx in tag_data.rating:
+                categorized["rating"].append(tag)
+        except ValueError:
+            # Tag not found in tag_data, skip it
+            pass
+    
+    # Sort each category alphabetically
+    for key in categorized:
+        categorized[key].sort()
+    
+    return categorized
+
 # Models loaded on startup
 model_cache: dict[str, Any] = {
     "wd_model": None,
     "wd_tag_data": None,
-    "wd_target_size": None
+    "wd_target_size": None,
+    "input_format": "NHWC",
+    "model_name": None
 }
 
 @asynccontextmanager
@@ -28,10 +67,12 @@ async def lifespan(app: FastAPI):
     # Load WD-v3 model
     print("  Loading wd-vit-tagger-v3...")
     try:
-        model, tag_data, target_size = wdv3tagger.load_model_and_tags(wdv3tagger.VIT_MODEL_DSV3_REPO)
+        model, tag_data, target_size, input_format = wdv3tagger.load_model_and_tags(wdv3tagger.VIT_MODEL_DSV3_REPO)
         model_cache["wd_model"] = model
         model_cache["wd_tag_data"] = tag_data
         model_cache["wd_target_size"] = target_size
+        model_cache["input_format"] = input_format
+        model_cache["model_name"] = wdv3tagger.VIT_MODEL_DSV3_REPO
         print("  [OK] wd-vit-tagger-v3 loaded")
     except Exception as e:
         print(f"  [FAIL] Failed to load wd-vit-tagger-v3: {e}")
@@ -59,13 +100,15 @@ class TagRequest(BaseModel):
     character_tags_first: bool = Field(False, description="Place character tags first (WD model)")
     remove_separator: bool = Field(False, description="Remove underscore separator in tags")
     hierarchical_prefix: str = Field("wd", description="Hierarchical prefix for XMP tags (e.g., 'wd', 'ram', 'st')")
-    save_xmp: bool = Field(True, description="Save tags to XMP sidecar file")
+    save_xmp: bool = Field(False, description="Save tags to XMP sidecar file")
     overwrite_tags: bool = Field(False, description="Overwrite existing tags")
 
 class TagResponse(BaseModel):
     status: str
     message: str
+    model: str = Field(default="wd-vit-tagger-v3", description="Name of the model used for tagging")
     tags: list[str] = Field(default_factory=list, description="List of detected tags")
+    tags_hierarchical: dict[str, list[str]] = Field(default_factory=dict, description="Tags grouped and sorted by category (general, character, rating)")
 
 @app.get("/")
 async def root():
@@ -107,7 +150,9 @@ async def tag_image(request: TagRequest):
         return TagResponse(
             status="skipped",
             message=f"File size too small ({file_size} bytes)",
-            tags=[]
+            model=model_cache["model_name"] or "wd-vit-tagger-v3",
+            tags=[],
+            tags_hierarchical={"general": [], "character": [], "rating": []}
         )
     
     # Check if XMP already exists when overwrite_tags=False
@@ -134,10 +179,16 @@ async def tag_image(request: TagRequest):
                     elif request.hierarchical_prefix not in subject and subject not in existing_tags:
                         existing_tags.append(subject)
                 
+                # Sort existing tags alphabetically
+                existing_tags.sort()
+                tags_hierarchical = categorize_and_sort_tags(existing_tags, model_cache["wd_tag_data"])
+                
                 return TagResponse(
                     status="skipped",
                     message=f"Loaded {len(existing_tags)} tags from existing XMP sidecar (not processed with AI)",
-                    tags=existing_tags
+                    model="XMP",
+                    tags=existing_tags,
+                    tags_hierarchical=tags_hierarchical
                 )
             except Exception as e:
                 # If reading fails, fall back to processing the image
@@ -148,13 +199,18 @@ async def tag_image(request: TagRequest):
         
         # Process single image using wdv3tagger functions
         with Image.open(request.image_path) as image:
-            processed_image = wdv3tagger.prepare_image(image, model_cache["wd_target_size"])
+            processed_image = wdv3tagger.prepare_image(image, model_cache["wd_target_size"], model_cache["input_format"])
             
             # Validate processed image
             if processed_image is None:
                 raise HTTPException(status_code=400, detail="Image preprocessing failed")
             
-            expected_shape = (1, model_cache["wd_target_size"], model_cache["wd_target_size"], 3)
+            # Validate shape based on input format
+            if model_cache["input_format"].upper() == "NCHW":
+                expected_shape = (1, 3, model_cache["wd_target_size"], model_cache["wd_target_size"])
+            else:
+                expected_shape = (1, model_cache["wd_target_size"], model_cache["wd_target_size"], 3)
+            
             if processed_image.shape != expected_shape:
                 raise HTTPException(status_code=400, detail=f"Invalid image dimensions: {processed_image.shape}")
             
@@ -171,9 +227,20 @@ async def tag_image(request: TagRequest):
             request.character_tags_first
         )
         
+        # Sort tags alphabetically
+        final_tags.sort()
+        
+        # Categorize tags by their type
+        tags_hierarchical = categorize_and_sort_tags(final_tags, model_cache["wd_tag_data"])
+        
         # Apply separator removal if requested
         if request.remove_separator:
             final_tags = [tag.replace("_", " ") for tag in final_tags]
+            # Also apply to hierarchical tags
+            tags_hierarchical = {
+                cat: [tag.replace("_", " ") for tag in tags]
+                for cat, tags in tags_hierarchical.items()
+            }
         
         # Save to XMP if requested
         if request.save_xmp:
@@ -193,7 +260,9 @@ async def tag_image(request: TagRequest):
         return TagResponse(
             status="success",
             message=f"Successfully tagged image with {len(final_tags)} tags",
-            tags=final_tags
+            model=model_cache["model_name"] or "wd-vit-tagger-v3",
+            tags=final_tags,
+            tags_hierarchical=tags_hierarchical
         )
     
     except Exception as e:
@@ -246,7 +315,9 @@ async def tag_batch(request: TagRequest):
         return TagResponse(
             status="success",
             message=f"Batch processing complete: {processed_count} processed, {skipped_count} skipped",
-            tags=[]  # Batch mode doesn't return individual tags
+            model=model_cache["model_name"] or "wd-vit-tagger-v3",
+            tags=[],  # Batch mode doesn't return individual tags
+            tags_hierarchical={"general": [], "character": [], "rating": []}
         )
     
     except Exception as e:
