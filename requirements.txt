@@ -1,14 +1,26 @@
+# Image Processing
 pillow>=11.1.0
-onnxruntime>=1.21.0
-onnxruntime-gpu>=1.21.0
-gradio>=5.22.0
-pyexiftool>=0.5.6
 numpy>=2.2.4
-pandas>=2.2.3
-huggingface-hub>=0.29.3
-beautifulsoup4==4.12.3
-lxml==5.3.0
 
-# FastAPI Server dependencies
+# AI/ML
+onnxruntime>=1.21.0
+torch>=2.0.0
+huggingface-hub>=0.29.3
+
+# Optional GPU support (uncomment if needed)
+# onnxruntime-gpu>=1.21.0
+
+# Data Processing
+pandas>=2.2.3
+beautifulsoup4>=4.12.3
+lxml>=5.3.0
+
+# Metadata
+pyexiftool>=0.5.6
+
+# UI/Web Interface
+gradio>=5.22.0
+
+# FastAPI Server
 fastapi>=0.104.0
 uvicorn[standard]>=0.24.0

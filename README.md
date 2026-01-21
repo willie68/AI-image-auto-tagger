@@ -3,20 +3,18 @@
 ![ScreenCap.png](ScreenCap.png)
 
 
-The successor of WD14 tagger and an alternative to DeepDanbooru - now with dual AI model support for comprehensive image tagging (optimized for digiKam, MCSPhotoIndex, and other gallery systems). Now featuring both **wd-vit-tagger-v3** for category-based tagging and **RAM+ (Recognize Anything Model)** for open-vocabulary tag recognition.
+The successor of WD14 tagger and an alternative to DeepDanbooru - now with dual AI model support for comprehensive image tagging (optimized for digiKam, MCSPhotoIndex, and other gallery systems). Now featuring both **wd-vit-tagger-v3** for category-based tagging.
 
 ## Features
 
 ### Tagging Models
 - **WD-v3 (Waifusion Diffusion v3)**: Categorized tagging (General, Character, Rating) by SmilingWolf
-- **RAM+ (Recognize Anything Plus)**: Open-vocabulary object and concept recognition
-- **Combined Mode**: Use both models for comprehensive tagging coverage
 
 ### Output & Format
 - **Multiple output modes**: XMP sidecars, image metadata (IPTC/XMP:Subject), or plain text files
-- **Hierarchical tagging**: Separate prefixes for WD-v3 and RAM+ tags (e.g., `wd|tag`, `rm|tag`)
+- **Hierarchical tagging**: Prefixes for WD-v3 (e.g. `wd|tag`)
 - **Batch processing**: Recursive directory scanning with optional overwriting
-- **RAW support**: Full support for RAW formats (NEF, CR2, ARW, DNG, etc.)
+- **Supported formats**: JPG, PNG, GIF, BMP, WebP
 
 ### User Features
 - **REST API Server**: FastAPI endpoint for integration with MCSPhotoIndex and other systems
@@ -32,44 +30,46 @@ The successor of WD14 tagger and an alternative to DeepDanbooru - now with dual 
 - ONNX-based inference for fast CPU/GPU processing
 - Optimized for anime/illustration images
 
-### RAM+ (xinyu1205/recognize-anything-plus-model)
-- Open-vocabulary object detection
-- Recognizes arbitrary concepts in images
-- PyTorch-based with Swin Transformer backbone
-- Complementary to WD-v3 for broader coverage
-
 ## Installation
 
 ### Requirements
 - Python 3.10+ 
-- CUDA-capable GPU (optional but recommended for RAM+)
+- CUDA-capable GPU (optional)
 - ExifTool 12.15+ (for metadata writing)
 
 ### Setup
 
 1. **Clone repository**
+
    ```bash
    git clone https://github.com/Deiwulf/AI-image-auto-tagger.git
    cd AI-image-auto-tagger
    ```
 
 2. **Create virtual environment** (recommended)
+
    ```bash
-   python -m venv venv
+   python -m venv .venv
    # Windows
-   venv\scripts\activate
+   .venv\scripts\activate
    # Linux/Mac
-   source venv/bin/activate
+   source .venv/bin/activate
    ```
 
-3. **Install base requirements**
+3. Install requirements
+   see https://onnxruntime.ai/docs/install/#nightly-for-cuda-13x
+
+   ```shell
+   pip install coloredlogs flatbuffers numpy packaging protobuf sympy
+   pip install --pre --index-url https://aiinfra.pkgs.visualstudio.com/PublicPackages/_packaging/ort-cuda-13-nightly/pypi/simple/ onnxruntime-gpu
+   ```
+
+   
+
+4. **Install base requirements**
+
    ```bash
    pip install -r requirements.txt
-   ```
-
-4. **Install RAM+ model** (for combined/RAM-only tagging)
-   ```bash
-   pip install git+https://github.com/xinyu1205/Recognize-Anything-in-the-Wild
    ```
 
 5. **Optional: Optimize PyTorch for your system**
@@ -204,12 +204,6 @@ wd|tag1, wd|tag2, rm|tag3, rm|tag4
 GPU acceleration requires CUDA-compatible NVIDIA GPU. CPU fallback is automatic.
 
 ## Troubleshooting
-
-### "No module named 'ram'"
-Install RAM+ model:
-```bash
-pip install git+https://github.com/xinyu1205/Recognize-Anything-in-the-Wild
-```
 
 ### CUDA out of memory
 Reduce batch size or use CPU mode:
