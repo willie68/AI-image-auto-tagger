@@ -3,7 +3,7 @@
 ![ScreenCap.png](ScreenCap.png)
 
 
-The successor of WD14 tagger and an alternative to DeepDanbooru - now with dual AI model support for comprehensive image tagging (optimized for digiKam, MCSPhotoIndex, and other gallery systems). Now featuring both **wd-vit-tagger-v3** for category-based tagging.
+The successor of WD14 tagger and an alternative to DeepDanbooru - now  with a metadata saving feature for NSFW-oriented gallery tagging  (optimized for digiKam). Currently using wd-vit-tagger-v3 model by  SmilingWolf which is newer than WD14 and latest DeepDanbooru. Using CUDA and ONNX library over Gradio WEBUI. Tested on Windows.
 
 ## Features
 
@@ -57,6 +57,12 @@ The successor of WD14 tagger and an alternative to DeepDanbooru - now with dual 
    ```
 
 3. Install requirements (for GPU/CUDA Support)
+   First install pytorch for Cuda support (here we install everything for the latest cuda 13)
+   ``` 
+   pip3 install torch torchvision --index-url https://download.pytorch.org/whl/cu130
+   ```
+
+   Second install onnxruntime for cuda
    see https://onnxruntime.ai/docs/install/#nightly-for-cuda-13x
 
    ```shell

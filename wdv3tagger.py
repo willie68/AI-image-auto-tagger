@@ -163,7 +163,6 @@ def validate_file_format(file_path: str, output_to) -> tuple:
     ext = os.path.splitext(file_path)[1].lower().lstrip('.')
     
     if ext not in type_map:
-#        msg = f"Unsupported file extension: .{ext}"
         return (False, "", file_path)
     
     if output_to == "Metadata" and ext == "bmp":
@@ -171,12 +170,6 @@ def validate_file_format(file_path: str, output_to) -> tuple:
         return (False, msg, file_path)
 
     return (True, None, file_path)
-
-# checking if the extension is in the type map and matches the MIME type, otherwise find the correct extension
-def check_extension(actual_mime, actual_ext):
-    if actual_ext.lower() in type_map  and type_map[actual_ext.lower()] == actual_mime:
-        return actual_ext
-    return next((k for k, v in type_map.items() if v in actual_mime), None)
 
 # MAIN
 def tag_images(image_folder, recursive=True, general_thresh=0.35, character_thresh=0.85, hide_rating_tags=True, character_tags_first=False, remove_separator=False, overwrite_tags=False, hierarchical_prefix= "st", output_to="Metadata"):
@@ -290,8 +283,15 @@ def tag_images(image_folder, recursive=True, general_thresh=0.35, character_thre
     # Yield image paths with validated file formats
     def get_image_paths(img_folder: str, recurse: bool) -> Iterator[str]:  
         if recurse:
-            for root, _, files in os.walk(img_folder):
+            for root, dirs, files in os.walk(img_folder):
+                # Skip directories starting with a dot (e.g., .git, .vscode)
+                dirs[:] = [d for d in dirs if not d.startswith('.')]
+                
                 for file in files:
+                    # Skip files starting with a dot (hidden files)
+                    if file.startswith('.'):
+                        continue
+                    
                     file_path = os.path.join(root, file)
                     if os.path.isfile(file_path):
                         valid, msg, file_path = validate_file_format(file_path, output_to)
@@ -304,6 +304,10 @@ def tag_images(image_folder, recursive=True, general_thresh=0.35, character_thre
                         yield file_path
         else:
             for file in os.listdir(img_folder):
+                # Skip files starting with a dot (hidden files)
+                if file.startswith('.'):
+                    continue
+                
                 file_path = os.path.join(img_folder, file)
                 if os.path.isfile(file_path):   
                     valid, msg, file_path = validate_file_format(file_path, output_to)
@@ -357,15 +361,6 @@ def tag_images(image_folder, recursive=True, general_thresh=0.35, character_thre
                     return
                 
                 if overwrite_tags == False:
-                    if output_to == "XMP":
-                        sidecar_files = XMPHandler.get_xmp_sidecars_for_image(image_path)
-                        if len(sidecar_files) > 0:
-                            if ui:
-                                with lock:
-                                    skipped_files.append(os.path.basename(image_path))
-                                    if len(skipped_files) % 100 == 0:
-                                        print(".", end="", flush=True)
-                            return
                     if output_to == "Text":
                         caption_dir = os.path.join(output_path, os.path.relpath(os.path.dirname(image_path), image_folder))
                         caption_file_path = os.path.join(caption_dir, f"{os.path.splitext(os.path.basename(image_path))[0]}.txt")

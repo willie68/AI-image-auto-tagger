@@ -31,8 +31,4 @@ if __name__ == '__main__':
                           overwrite_tags=args.overwrite_tags, 
                           hierarchical_prefix=args.hierarchical_prefix,
                           output_to=args.output_to)
-            print("RAM+ batch processing is not yet implemented in command.py")
-        except ImportError as e:
-            print(f"ERROR: RAM+ model not available: {e}")
-            print("Install with: pip install git+https://github.com/xinyu1205/Recognize-Anything-in-the-Wild")
 
