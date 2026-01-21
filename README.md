@@ -56,7 +56,7 @@ The successor of WD14 tagger and an alternative to DeepDanbooru - now with dual 
    source .venv/bin/activate
    ```
 
-3. Install requirements
+3. Install requirements (for GPU/CUDA Support)
    see https://onnxruntime.ai/docs/install/#nightly-for-cuda-13x
 
    ```shell
@@ -86,12 +86,10 @@ python server.py --port 8765
 
 Server endpoints:
 - `GET /` - Health check
-- `POST /tag` - Tag image with WD-v3 only
-- `POST /tag-ram` - Tag image with RAM+ only
-- `POST /tag-combined` - Tag image with both WD-v3 and RAM+
-- `POST /tag-batch` - Batch process directory
+- `POST /tag` - Tag image with WD-v3 model
+- `POST /tag-batch` - Batch process directory (recursive)
 
-Example API call (WD-v3 only):
+Example API call (single image):
 ```bash
 curl -X POST "http://localhost:8765/tag" \
   -H "Content-Type: application/json" \
@@ -99,33 +97,21 @@ curl -X POST "http://localhost:8765/tag" \
     "image_path": "/path/to/image.jpg",
     "save_xmp": true,
     "general_thresh": 0.35,
-    "character_thresh": 0.85
+    "character_thresh": 0.85,
+    "hierarchical_prefix": "wd"
   }'
 ```
 
-Example API call (RAM+ only):
+Example API call (batch processing):
 ```bash
-curl -X POST "http://localhost:8765/tag-ram" \
+curl -X POST "http://localhost:8765/tag-batch" \
   -H "Content-Type: application/json" \
   -d '{
-    "image_path": "/path/to/image.jpg",
+    "image_path": "/path/to/images",
     "save_xmp": true,
-    "hierarchical_prefix": "rm",
-    "timeout": 60
-  }'
-```
-
-Example API call (combined tagging):
-```bash
-curl -X POST "http://localhost:8765/tag-combined" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "image_path": "/path/to/image.jpg",
-    "save_xmp": true,
-    "wd_prefix": "wd",
-    "ram_prefix": "rm",
     "general_thresh": 0.35,
-    "character_thresh": 0.85
+    "character_thresh": 0.85,
+    "hierarchical_prefix": "wd"
   }'
 ```
 
@@ -133,19 +119,24 @@ API Documentation: Visit `http://localhost:8765/docs` for interactive Swagger UI
 
 ### Command Line (Batch Processing)
 
-**WD-v3 only:**
+**Basic usage:**
 ```bash
-python command.py -p "/path/to/images" --models wd
+python command.py -p "/path/to/images"
 ```
 
-**RAM+ only:**
+**With custom thresholds:**
 ```bash
-python command.py -p "/path/to/images" --models ram
+python command.py -p "/path/to/images" -g 0.35 -c 0.85 --recursive
 ```
 
-**Both models:**
+**Full options:**
 ```bash
-python command.py -p "/path/to/images" --models both
+python command.py -p "/path/to/images" \
+  --recursive \
+  --general_thresh 0.35 \
+  --character_thresh 0.85 \
+  --output_to XMP \
+  --hierarchical_prefix wd
 ```
 
 **Options:**
