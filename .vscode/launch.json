@@ -5,7 +5,7 @@
     "version": "0.2.0",
     "configurations": [
         {
-            "name": "wdtagger with cmd",
+            "name": "AI Tagger CLI",
             "type": "debugpy",
             "request": "launch",
             "program": "command.py",
