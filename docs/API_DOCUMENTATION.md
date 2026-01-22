@@ -21,7 +21,7 @@ python server.py --help
 - `-p, --port PORT` - Server port (default: 8765)
 - `-m, --model MODEL_ID` - AI model to use (default: wd-convnext-v3)
 
-**Available models:** `wd-vit-v3`, `wd-vit-large-v3`, `wd-eva-v3`, `wd-swinv2-v2`, `wd-convnext-v3`, `cl-tagger`, `camie-tagger-v2`
+**Available models:** `wd-vit-v3`, `wd-vit-large-v3`, `wd-eva-v3`, `wd-swinv2-v3`, `wd-convnext-v3`, `cl-tagger`, `camie-tagger-v2`
 
 ### API Endpoints
 

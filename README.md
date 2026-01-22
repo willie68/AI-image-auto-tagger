@@ -11,7 +11,7 @@ The successor of WD14 tagger and an alternative to DeepDanbooru - now  with a me
 - **WD-v3 (Waifusion Diffusion v3)**: Categorized tagging (General, Character, Rating) by SmilingWolf
 - **WD-v3 Large**: Enhanced model with larger capacity for improved accuracy
 - **WD-EVA-v3**: Vision Transformer based model (EVA02) for high-quality tagging
-- **WD-SwinV2-v2**: Swin Transformer v2 based model
+- **WD-swinv2-v3**: Swin Transformer v2 based model
 - **WD-ConvNeXt-v3**: Convolutional Neural Network based model (faster inference)
 - **CL-Tagger**: Community-driven general-purpose tagger
 - **CAMIE-Tagger-v2**: Alternative tagging model
@@ -40,7 +40,7 @@ The successor of WD14 tagger and an alternative to DeepDanbooru - now  with a me
 | **WD-v3** | `wd-vit-v3` | Medium | Fast | Low | Balanced performance |
 | **WD-v3 Large** | `wd-vit-large-v3` | High | Medium | Medium | Better accuracy |
 | **WD-EVA-v3** | `wd-eva-v3` | Highest | Slower | High | Maximum quality |
-| **WD-SwinV2-v2** | `wd-swinv2-v2` | Medium | Medium | Medium | Alternative approach |
+| **WD-swinv2-v3** | `wd-swinv2-v3` | Medium | Medium | Medium | Alternative approach |
 | **WD-ConvNeXt-v3** | `wd-convnext-v3` | High | Fastest | Low | Speed-optimized |
 | **CL-Tagger** | `cl-tagger` | Medium | Fast | Low | General-purpose |
 | **CAMIE-Tagger-v2** | `camie-tagger-v2` | Medium | Fast | Low | Alternative model |

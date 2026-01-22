@@ -5,7 +5,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(
         prog="image tagger",
         description="Tag images using AI models (WD-v3, EVA-v3, ConvNeXt-v3, etc.)",
-        epilog="Example: python command.py -p P:\\pics -m wd-convnext-v3 -g 0.35 -c 0.85\n\nAvailable models: wd-vit-v3, wd-vit-large-v3, wd-eva-v3, wd-swinv2-v2, wd-convnext-v3, cl-tagger, camie-tagger-v2",
+        epilog="Example: python command.py -p P:\\pics -m wd-convnext-v3 -g 0.35 -c 0.85\n\nAvailable models: wd-vit-v3, wd-vit-large-v3, wd-eva-v3, wd-swinv2-v3, wd-convnext-v3, cl-tagger, camie-tagger-v2",
         formatter_class=argparse.RawDescriptionHelpFormatter
     )
     parser.add_argument(

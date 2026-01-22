@@ -79,9 +79,9 @@ MODELS = {
         input_format="NHWC",
         model_file="model.onnx"
     ),
-    "wd-swinv2-v2": ModelConfig(
-        name="SmilingWolf/wd-v1-4-swinv2-tagger-v2",
-        repo="SmilingWolf/wd-v1-4-swinv2-tagger-v2",
+    "wd-swinv2-v3": ModelConfig(
+        name="SmilingWolf/wd-v1-4-swinv2-tagger-v3",
+        repo="SmilingWolf/wd-v1-4-swinv2-tagger-v3",
         label_filename="selected_tags.csv",
         subfolder="",
         target_size=448,
@@ -118,7 +118,7 @@ MODELS = {
 }
 
 # Select active model - change this to switch between models
-ACTIVE_MODEL = "wd-convnext-v3" # Options "wd-convnext-v3", "wd-swinv2-v2", "wd-vit-large-v3", "wd-vit-v3", "wd-vit-large-v3", "wd-eva-v3", "cl-tagger", or "camie-tagger-v2"
+ACTIVE_MODEL = "wd-convnext-v3" # Options "wd-convnext-v3", "wd-swinv2-v3", "wd-vit-large-v3", "wd-vit-v3", "wd-vit-large-v3", "wd-eva-v3", "cl-tagger", or "camie-tagger-v2"
 
 # File extension support and MIME type mapping
 type_map = {

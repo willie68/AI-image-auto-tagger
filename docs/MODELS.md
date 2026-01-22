@@ -11,7 +11,7 @@ AI Image Auto Tagger supports 7 different AI models, each with different charact
 | **WD-v3** | `wd-vit-v3` | ⭐⭐⭐ | ⚡⚡⚡ | 💾 | Balanced performance (default) |
 | **WD-v3 Large** | `wd-vit-large-v3` | ⭐⭐⭐⭐ | ⚡⚡ | 💾💾 | Better accuracy |
 | **WD-EVA-v3** | `wd-eva-v3` | ⭐⭐⭐⭐⭐ | ⚡ | 💾💾💾 | Maximum quality |
-| **WD-SwinV2-v2** | `wd-swinv2-v2` | ⭐⭐⭐ | ⚡⚡ | 💾💾 | Alternative transformer |
+| **WD-swinv2-v3** | `wd-swinv2-v3` | ⭐⭐⭐ | ⚡⚡ | 💾💾 | Alternative transformer |
 | **WD-ConvNeXt-v3** | `wd-convnext-v3` | ⭐⭐⭐⭐ | ⚡⚡⚡⚡ | 💾 | Speed-optimized ⚡ |
 | **CL-Tagger** | `cl-tagger` | ⭐⭐⭐ | ⚡⚡⚡ | 💾 | General-purpose |
 | **CAMIE-Tagger-v2** | `camie-tagger-v2` | ⭐⭐⭐ | ⚡⚡⚡ | 💾 | Alternative model |
@@ -45,7 +45,7 @@ All WD-v3 models support:
 - Highest memory usage
 - Use for maximum quality
 
-#### wd-swinv2-v2
+#### wd-swinv2-v3
 - Swin Transformer v2 architecture
 - Medium accuracy/speed
 - Alternative to ViT models
@@ -87,7 +87,7 @@ python server.py --help
 
 **Available options:**
 ```
--m, --model {wd-vit-v3,wd-vit-large-v3,wd-eva-v3,wd-swinv2-v2,
+-m, --model {wd-vit-v3,wd-vit-large-v3,wd-eva-v3,wd-swinv2-v3,
              wd-convnext-v3,cl-tagger,camie-tagger-v2}
     AI model to use for tagging (default: wd-convnext-v3)
 ```
@@ -105,7 +105,7 @@ python command.py --help
 
 **Available options:**
 ```
--m, --model {wd-vit-v3,wd-vit-large-v3,wd-eva-v3,wd-swinv2-v2,
+-m, --model {wd-vit-v3,wd-vit-large-v3,wd-eva-v3,wd-swinv2-v3,
              wd-convnext-v3,cl-tagger,camie-tagger-v2}
     AI model to use for tagging (default: wd-convnext-v3)
 ```
@@ -187,7 +187,7 @@ python command.py -p "C:\Images" -m camie-tagger-v2
 | wd-vit-v3 | 2.3s | 0.18s | 1.5GB |
 | wd-vit-large-v3 | 3.1s | 0.29s | 2.3GB |
 | wd-eva-v3 | 4.2s | 0.51s | 3.1GB |
-| wd-swinv2-v2 | 2.8s | 0.24s | 1.9GB |
+| wd-swinv2-v3 | 2.8s | 0.24s | 1.9GB |
 | cl-tagger | 2.0s | 0.15s | 1.3GB |
 | camie-tagger-v2 | 2.1s | 0.16s | 1.4GB |
 

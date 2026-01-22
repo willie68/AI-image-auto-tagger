@@ -432,7 +432,7 @@ Available models:
   wd-vit-v3              - WD-v3 (default, balanced)
   wd-vit-large-v3        - WD-v3 Large (better accuracy)
   wd-eva-v3              - WD-EVA-v3 (highest accuracy)
-  wd-swinv2-v2           - WD-SwinV2-v2 (alternative)
+  wd-swinv2-v3           - WD-swinv2-v3 (alternative)
   wd-convnext-v3         - WD-ConvNeXt-v3 (fastest)
   cl-tagger              - CL-Tagger (general-purpose)
   camie-tagger-v2        - CAMIE-Tagger-v2 (alternative)
