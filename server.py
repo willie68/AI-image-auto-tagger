@@ -4,13 +4,15 @@ Provides HTTP endpoints to tag images with wd-vit-tagger-v3 model
 """
 
 import wdv3tagger
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, UploadFile, File, Form
 from pydantic import BaseModel, Field
 from contextlib import asynccontextmanager
 import uvicorn
 import argparse
 import os
 from typing import Optional, Any
+import tempfile
+from pathlib import Path
 
 def categorize_and_sort_tags(tags: list[str], tag_data) -> dict[str, list[str]]:
     """
@@ -64,18 +66,22 @@ async def lifespan(app: FastAPI):
     # Startup
     print("Loading AI models...")
     
-    # Load WD-v3 model
-    print("  Loading wd-vit-tagger-v3...")
+    # Load active model (configured in wdv3tagger.ACTIVE_MODEL)
+    model_name = wdv3tagger.ACTIVE_MODEL
+    model_config = wdv3tagger.MODELS[model_name]
+    print(f"  Loading {model_config.name}...")
     try:
-        model, tag_data, target_size, input_format = wdv3tagger.load_model_and_tags(wdv3tagger.VIT_MODEL_DSV3_REPO)
+        model, tag_data, target_size, input_format = wdv3tagger.load_model_and_tags(model_config.repo)
         model_cache["wd_model"] = model
         model_cache["wd_tag_data"] = tag_data
         model_cache["wd_target_size"] = target_size
         model_cache["input_format"] = input_format
-        model_cache["model_name"] = wdv3tagger.VIT_MODEL_DSV3_REPO
-        print("  [OK] wd-vit-tagger-v3 loaded")
+        model_cache["model_name"] = model_config.name
+        print(f"  [OK] {model_config.name} loaded")
     except Exception as e:
-        print(f"  [FAIL] Failed to load wd-vit-tagger-v3: {e}")
+        print(f"  [FAIL] Failed to load {model_config.name}: {e}")
+        import traceback
+        traceback.print_exc()
     
     print("Model loading complete")
     
@@ -195,56 +201,27 @@ async def tag_image(request: TagRequest):
                 print(f"Warning: Could not read existing XMP: {e}")
     
     try:
-        from PIL import Image
-        
-        # Process single image using wdv3tagger functions
-        with Image.open(request.image_path) as image:
-            processed_image = wdv3tagger.prepare_image(image, model_cache["wd_target_size"], model_cache["input_format"])
-            
-            # Validate processed image
-            if processed_image is None:
-                raise HTTPException(status_code=400, detail="Image preprocessing failed")
-            
-            # Validate shape based on input format
-            if model_cache["input_format"].upper() == "NCHW":
-                expected_shape = (1, 3, model_cache["wd_target_size"], model_cache["wd_target_size"])
-            else:
-                expected_shape = (1, model_cache["wd_target_size"], model_cache["wd_target_size"], 3)
-            
-            if processed_image.shape != expected_shape:
-                raise HTTPException(status_code=400, detail=f"Invalid image dimensions: {processed_image.shape}")
-            
-            # Run inference
-            preds = model_cache["wd_model"].run(None, {model_cache["wd_model"].get_inputs()[0].name: processed_image})[0]
-        
-        # Process predictions to get tags
-        final_tags = wdv3tagger.process_predictions_with_thresholds(
-            preds,
+        # Extract tags using the centralized method
+        tags_hierarchical = wdv3tagger.extract_tags_from_image(
+            request.image_path,
+            model_cache["wd_model"],
             model_cache["wd_tag_data"],
-            request.character_thresh,
-            request.general_thresh,
-            request.hide_rating_tags,
-            request.character_tags_first
+            model_cache["wd_target_size"],
+            model_cache["input_format"],
+            general_thresh=request.general_thresh,
+            character_thresh=request.character_thresh,
+            hide_rating_tags=request.hide_rating_tags,
+            character_tags_first=request.character_tags_first,
+            remove_separator=request.remove_separator
         )
         
-        # Sort tags alphabetically
-        final_tags.sort()
-        
-        # Categorize tags by their type
-        tags_hierarchical = categorize_and_sort_tags(final_tags, model_cache["wd_tag_data"])
-        
-        # Apply separator removal if requested
-        if request.remove_separator:
-            final_tags = [tag.replace("_", " ") for tag in final_tags]
-            # Also apply to hierarchical tags
-            tags_hierarchical = {
-                cat: [tag.replace("_", " ") for tag in tags]
-                for cat, tags in tags_hierarchical.items()
-            }
+        # Flatten hierarchical tags to simple list
+        final_tags = []
+        for category_tags in tags_hierarchical.values():
+            final_tags.extend(category_tags)
         
         # Save to XMP if requested
         if request.save_xmp:
-            output_to = "XMP"
             from xmphandler import XMPHandler
             
             sidecar_files = XMPHandler.get_xmp_sidecars_for_image(request.image_path)
@@ -270,6 +247,124 @@ async def tag_image(request: TagRequest):
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=f"Processing error: {str(e)}")
 
+@app.post("/tag-upload", response_model=TagResponse)
+async def tag_upload(
+    file: UploadFile = File(..., description="Image file to tag"),
+    general_thresh: float = Form(0.35, ge=0.0, le=1.0),
+    character_thresh: float = Form(0.85, ge=0.0, le=1.0),
+    hide_rating_tags: bool = Form(False),
+    character_tags_first: bool = Form(False),
+    remove_separator: bool = Form(False),
+    hierarchical_prefix: str = Form("wd"),
+    save_xmp: bool = Form(False)
+):
+    """
+    Tag an image by uploading it as multipart form data
+    
+    Args:
+        file: Image file to upload and tag
+        general_thresh: General tag threshold (default: 0.35)
+        character_thresh: Character tag threshold (default: 0.85)
+        hide_rating_tags: Hide rating tags (default: False)
+        character_tags_first: Place character tags first (default: False)
+        remove_separator: Remove underscore separator in tags (default: False)
+        hierarchical_prefix: Hierarchical prefix for XMP tags (default: "wd")
+        save_xmp: Save tags to XMP sidecar file (default: False)
+        
+    Returns:
+        TagResponse with processing status and detected tags
+    """
+    # Check if WD model is loaded
+    if model_cache["wd_model"] is None:
+        raise HTTPException(status_code=503, detail="WD-v3 model not loaded")
+    
+    # Validate file
+    if not file.filename:
+        raise HTTPException(status_code=400, detail="No filename provided")
+    
+    # Check allowed file extensions
+    allowed_extensions = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".tiff"}
+    file_ext = Path(file.filename).suffix.lower()
+    if file_ext not in allowed_extensions:
+        raise HTTPException(
+            status_code=400, 
+            detail=f"File type not supported. Allowed: {', '.join(allowed_extensions)}"
+        )
+    
+    # Create temporary file with original extension
+    temp_dir = tempfile.gettempdir()
+    temp_path = os.path.join(temp_dir, file.filename)
+    
+    try:
+        # Save uploaded file to temporary location
+        content = await file.read()
+        
+        if len(content) < wdv3tagger.MIN_FILE_SIZE_BYTES:
+            return TagResponse(
+                status="skipped",
+                message=f"File size too small ({len(content)} bytes)",
+                model=model_cache["model_name"] or "wd-vit-tagger-v3",
+                tags=[],
+                tags_hierarchical={"general": [], "character": [], "rating": []}
+            )
+        
+        with open(temp_path, "wb") as f:
+            f.write(content)
+        
+        # Extract tags using the centralized method
+        tags_hierarchical = wdv3tagger.extract_tags_from_image(
+            temp_path,
+            model_cache["wd_model"],
+            model_cache["wd_tag_data"],
+            model_cache["wd_target_size"],
+            model_cache["input_format"],
+            general_thresh=general_thresh,
+            character_thresh=character_thresh,
+            hide_rating_tags=hide_rating_tags,
+            character_tags_first=character_tags_first,
+            remove_separator=remove_separator
+        )
+        
+        # Flatten hierarchical tags to simple list
+        final_tags = []
+        for category_tags in tags_hierarchical.values():
+            final_tags.extend(category_tags)
+        
+        # Save to XMP if requested
+        if save_xmp:
+            from xmphandler import XMPHandler
+            
+            sidecar_files = XMPHandler.get_xmp_sidecars_for_image(temp_path)
+            if len(sidecar_files) == 0:
+                sidecar_files = [XMPHandler.create_xmp_sidecar(temp_path, False)]
+            
+            for current_file in sidecar_files:
+                handler = XMPHandler(current_file)
+                for tag in final_tags:
+                    handler.add_hierarchical_subject(f"{hierarchical_prefix}|{tag}")
+                handler.save()
+        
+        return TagResponse(
+            status="success",
+            message=f"Successfully tagged image with {len(final_tags)} tags",
+            model=model_cache["model_name"] or "wd-vit-tagger-v3",
+            tags=final_tags,
+            tags_hierarchical=tags_hierarchical
+        )
+    
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=f"Processing error: {str(e)}")
+    
+    finally:
+        # Clean up temporary file
+        if os.path.exists(temp_path):
+            try:
+                os.remove(temp_path)
+            except OSError:
+                pass
+
 @app.post("/tag-batch", response_model=TagResponse)
 async def tag_batch(request: TagRequest):
     """
@@ -294,7 +389,7 @@ async def tag_batch(request: TagRequest):
     
     try:
         # Call the existing tag_images function with recursive=True
-        status_msg, processed, skipped = wdv3tagger.tag_images(
+        _, processed, skipped = wdv3tagger.tag_images(
             image_folder=request.image_path,
             recursive=True,
             general_thresh=request.general_thresh,

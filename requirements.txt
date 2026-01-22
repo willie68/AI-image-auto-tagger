@@ -24,3 +24,4 @@ gradio>=5.22.0
 # FastAPI Server
 fastapi>=0.104.0
 uvicorn[standard]>=0.24.0
+python-multipart>=0.0.6

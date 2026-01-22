@@ -5,7 +5,7 @@ echo ========================================
 echo.
 
 echo Activating virtual environment...
-call venv\Scripts\activate.bat
+call .venv\Scripts\activate.bat
 
 if errorlevel 1 (
     echo ERROR: Failed to activate virtual environment

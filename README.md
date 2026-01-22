@@ -9,26 +9,57 @@ The successor of WD14 tagger and an alternative to DeepDanbooru - now  with a me
 
 ### Tagging Models
 - **WD-v3 (Waifusion Diffusion v3)**: Categorized tagging (General, Character, Rating) by SmilingWolf
+- **WD-v3 Large**: Enhanced model with larger capacity for improved accuracy
+- **WD-EVA-v3**: Vision Transformer based model (EVA02) for high-quality tagging
+- **WD-SwinV2-v2**: Swin Transformer v2 based model
+- **WD-ConvNeXt-v3**: Convolutional Neural Network based model (faster inference)
+- **CL-Tagger**: Community-driven general-purpose tagger
+- **CAMIE-Tagger-v2**: Alternative tagging model
 
 ### Output & Format
 - **Multiple output modes**: XMP sidecars, image metadata (IPTC/XMP:Subject), or plain text files
-- **Hierarchical tagging**: Prefixes for WD-v3 (e.g. `wd|tag`)
+- **Hierarchical tagging**: Prefixes for different models (e.g. `wd|tag`, `rm|tag`)
 - **Batch processing**: Recursive directory scanning with optional overwriting
-- **Supported formats**: JPG, PNG, GIF, BMP, WebP
+- **Supported formats**: JPG, PNG, GIF, BMP, WebP, TIFF
 
 ### User Features
-- **REST API Server**: FastAPI endpoint for integration with MCSPhotoIndex and other systems
+- **REST API Server**: FastAPI endpoints for integration with MCSPhotoIndex and other systems
+  - `/tag` - Tag single image from file path (JSON)
+  - `/tag-batch` - Batch process directory (JSON)
+  - `/tag-upload` - **NEW**: Upload and tag image with multipart form data
 - **Flexible thresholds**: Configurable confidence thresholds for tag detection
 - **Tag filtering**: Hide rating tags, customize tag order, remove underscores
 - **Metadata preservation**: Optional merging with existing tags
 
 ## Models
 
-### WD-v3 (SmilingWolf/wd-vit-tagger-v3)
+### Available Models
+
+| Model | ID | Accuracy | Speed | Memory | Best For |
+|-------|----|-----------| ------|--------|----------|
+| **WD-v3** | `wd-vit-v3` | Medium | Fast | Low | Balanced performance |
+| **WD-v3 Large** | `wd-vit-large-v3` | High | Medium | Medium | Better accuracy |
+| **WD-EVA-v3** | `wd-eva-v3` | Highest | Slower | High | Maximum quality |
+| **WD-SwinV2-v2** | `wd-swinv2-v2` | Medium | Medium | Medium | Alternative approach |
+| **WD-ConvNeXt-v3** | `wd-convnext-v3` | High | Fastest | Low | Speed-optimized |
+| **CL-Tagger** | `cl-tagger` | Medium | Fast | Low | General-purpose |
+| **CAMIE-Tagger-v2** | `camie-tagger-v2` | Medium | Fast | Low | Alternative model |
+
+### WD-v3 Model Family (SmilingWolf)
+All WD-v3 models support:
 - Category-based tagging: Rating, General, Character
 - Pre-defined vocabulary (~8500 tags)
 - ONNX-based inference for fast CPU/GPU processing
 - Optimized for anime/illustration images
+
+### Switching Models
+
+Edit [wdv3tagger.py](wdv3tagger.py) line ~134:
+```python
+ACTIVE_MODEL = "wd-convnext-v3"  # Change to desired model ID
+```
+
+Available options: `wd-convnext-v3`, `wd-swinv2-v2`, `wd-vit-v3`, `wd-vit-large-v3`, `wd-eva-v3`, `cl-tagger`, `camie-tagger-v2`
 
 ## Installation
 
@@ -91,11 +122,12 @@ python server.py --port 8765
 ```
 
 Server endpoints:
-- `GET /` - Health check
-- `POST /tag` - Tag image with WD-v3 model
-- `POST /tag-batch` - Batch process directory (recursive)
+- `GET /` - Health check and model status
+- `POST /tag` - Tag single image with file path (JSON request)
+- `POST /tag-batch` - Batch process directory (JSON request)
+- `POST /tag-upload` - **NEW**: Upload and tag image (Multipart form data)
 
-Example API call (single image):
+#### Example 1: Tag image from file path
 ```bash
 curl -X POST "http://localhost:8765/tag" \
   -H "Content-Type: application/json" \
@@ -108,7 +140,17 @@ curl -X POST "http://localhost:8765/tag" \
   }'
 ```
 
-Example API call (batch processing):
+#### Example 2: Tag image by uploading file (NEW)
+```bash
+curl -X POST "http://localhost:8765/tag-upload" \
+  -F "file=@/path/to/image.jpg" \
+  -F "general_thresh=0.35" \
+  -F "character_thresh=0.85" \
+  -F "remove_separator=false" \
+  -F "save_xmp=false"
+```
+
+#### Example 3: Batch process directory
 ```bash
 curl -X POST "http://localhost:8765/tag-batch" \
   -H "Content-Type: application/json" \
@@ -121,7 +163,9 @@ curl -X POST "http://localhost:8765/tag-batch" \
   }'
 ```
 
-API Documentation: Visit `http://localhost:8765/docs` for interactive Swagger UI
+**API Documentation:** Visit `http://localhost:8765/docs` for interactive Swagger UI
+
+**Upload Endpoint Documentation:** See [API_UPLOAD_DOCUMENTATION.md](API_UPLOAD_DOCUMENTATION.md) for detailed upload examples and usage
 
 ### Command Line (Batch Processing)
 
@@ -155,6 +199,47 @@ python command.py -p "/path/to/images" \
   -w, --overwrite_tags        Overwrite existing metadata
   -o, --output_to TYPE        Output mode: Text, Metadata, XMP (default: XMP)
 ```
+
+### API Upload Feature (NEW)
+
+The `/tag-upload` endpoint allows uploading images directly without pre-existing files on the server.
+
+**Supported formats:** JPG, JPEG, PNG, GIF, WebP, BMP, TIFF
+
+**Upload with Postman:**
+1. Import [Postman_Collection.json](Postman_Collection.json) into Postman
+2. Select "Tag Image (Multipart Upload)" request
+3. Choose your image file and send
+
+**Upload with PowerShell:**
+```powershell
+$form = @{
+    file = Get-Item 'image.jpg'
+    general_thresh = '0.35'
+    character_thresh = '0.85'
+}
+Invoke-WebRequest -Uri "http://localhost:8765/tag-upload" -Form $form -Method Post
+```
+
+**Upload with Python:**
+```python
+import requests
+
+files = {"file": open("image.jpg", "rb")}
+data = {
+    "general_thresh": 0.35,
+    "character_thresh": 0.85,
+    "save_xmp": False
+}
+response = requests.post("http://localhost:8765/tag-upload", files=files, data=data)
+print(response.json()["tags"])
+```
+
+For more upload examples, see:
+- [API_UPLOAD_DOCUMENTATION.md](API_UPLOAD_DOCUMENTATION.md) - Complete API reference
+- [curl_examples.sh](curl_examples.sh) - Shell/cURL examples
+- [powershell_examples.ps1](powershell_examples.ps1) - PowerShell examples
+- [UPLOAD_QUICK_START.txt](UPLOAD_QUICK_START.txt) - Quick start guide
 
 ### MCSPhotoIndex Integration
 

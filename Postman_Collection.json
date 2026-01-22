@@ -1,0 +1,145 @@
+{
+  "info": {
+    "_postman_id": "ai-image-auto-tagger-api",
+    "name": "AI Image Auto Tagger API",
+    "description": "API collection for AI Image Auto Tagger with multipart upload support",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Health Check",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "http://localhost:8765/",
+          "protocol": "http",
+          "host": ["localhost"],
+          "port": "8765",
+          "path": [""]
+        },
+        "description": "Check if the API is running and which models are loaded"
+      },
+      "response": []
+    },
+    {
+      "name": "Tag Image (File Path)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"image_path\": \"C:\\\\Users\\\\YourUser\\\\Pictures\\\\example.jpg\",\n  \"general_thresh\": 0.35,\n  \"character_thresh\": 0.85,\n  \"hide_rating_tags\": false,\n  \"character_tags_first\": false,\n  \"remove_separator\": false,\n  \"hierarchical_prefix\": \"wd\",\n  \"save_xmp\": false,\n  \"overwrite_tags\": false\n}"
+        },
+        "url": {
+          "raw": "http://localhost:8765/tag",
+          "protocol": "http",
+          "host": ["localhost"],
+          "port": "8765",
+          "path": ["tag"]
+        },
+        "description": "Tag an image using a local file path"
+      },
+      "response": []
+    },
+    {
+      "name": "Tag Image (Multipart Upload)",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            {
+              "key": "file",
+              "type": "file",
+              "src": [],
+              "description": "Image file to upload (jpg, png, gif, webp, bmp, tiff)"
+            },
+            {
+              "key": "general_thresh",
+              "value": "0.35",
+              "type": "text",
+              "description": "General tag threshold (0.0-1.0)"
+            },
+            {
+              "key": "character_thresh",
+              "value": "0.85",
+              "type": "text",
+              "description": "Character tag threshold (0.0-1.0)"
+            },
+            {
+              "key": "hide_rating_tags",
+              "value": "false",
+              "type": "text",
+              "description": "Hide rating tags (true/false)"
+            },
+            {
+              "key": "character_tags_first",
+              "value": "false",
+              "type": "text",
+              "description": "Place character tags first (true/false)"
+            },
+            {
+              "key": "remove_separator",
+              "value": "false",
+              "type": "text",
+              "description": "Remove underscore separator in tags (true/false)"
+            },
+            {
+              "key": "hierarchical_prefix",
+              "value": "wd",
+              "type": "text",
+              "description": "Prefix for hierarchical XMP tags (e.g., 'wd', 'ram', 'st')"
+            },
+            {
+              "key": "save_xmp",
+              "value": "false",
+              "type": "text",
+              "description": "Save tags to XMP sidecar file (true/false)"
+            }
+          ]
+        },
+        "url": {
+          "raw": "http://localhost:8765/tag-upload",
+          "protocol": "http",
+          "host": ["localhost"],
+          "port": "8765",
+          "path": ["tag-upload"]
+        },
+        "description": "Tag an image by uploading it as multipart form data. Select your image file in the 'file' parameter."
+      },
+      "response": []
+    },
+    {
+      "name": "Tag Batch (Directory)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"image_path\": \"C:\\\\Users\\\\YourUser\\\\Pictures\",\n  \"general_thresh\": 0.35,\n  \"character_thresh\": 0.85,\n  \"hide_rating_tags\": false,\n  \"character_tags_first\": false,\n  \"remove_separator\": false,\n  \"hierarchical_prefix\": \"wd\",\n  \"save_xmp\": true,\n  \"overwrite_tags\": false\n}"
+        },
+        "url": {
+          "raw": "http://localhost:8765/tag-batch",
+          "protocol": "http",
+          "host": ["localhost"],
+          "port": "8765",
+          "path": ["tag-batch"]
+        },
+        "description": "Tag all images in a directory (recursive)"
+      },
+      "response": []
+    }
+  ]
+}

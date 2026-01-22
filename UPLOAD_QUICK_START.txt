@@ -1,0 +1,271 @@
+```
+═══════════════════════════════════════════════════════════════════════════════
+                   AI IMAGE AUTO TAGGER - UPLOAD FEATURE
+                              Implementation Complete
+═══════════════════════════════════════════════════════════════════════════════
+
+📦 NEW ENDPOINT: POST /tag-upload
+────────────────────────────────────────────────────────────────────────────
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                         MULTIPART FORM DATA                                 │
+├──────────────────┬────────────┬──────────┬──────────────────────────────────┤
+│ Parameter        │ Type       │ Default  │ Description                      │
+├──────────────────┼────────────┼──────────┼──────────────────────────────────┤
+│ file (required)  │ File       │ -        │ Image file to upload             │
+│ general_thresh   │ Float      │ 0.35     │ General tag threshold (0-1)     │
+│ character_thresh │ Float      │ 0.85     │ Character tag threshold (0-1)   │
+│ hide_rating_tags │ Boolean    │ false    │ Hide rating tags                 │
+│ char_tags_first  │ Boolean    │ false    │ Character tags first             │
+│ remove_separator │ Boolean    │ false    │ Remove underscores from tags     │
+│ hierarchical_prf │ String     │ "wd"     │ XMP prefix (wd, ram, st, etc)   │
+│ save_xmp         │ Boolean    │ false    │ Save tags to XMP sidecar         │
+└──────────────────┴────────────┴──────────┴──────────────────────────────────┘
+
+
+📋 SUPPORTED FILE FORMATS
+────────────────────────────────────────────────────────────────────────────
+  ✓ .jpg, .jpeg       (JPEG images)
+  ✓ .png              (PNG images)
+  ✓ .gif              (GIF images)
+  ✓ .webp             (WebP images)
+  ✓ .bmp              (Bitmap images)
+  ✓ .tiff             (TIFF images)
+  ✓ Minimum: 1 KB
+
+
+📝 EXAMPLE REQUESTS
+────────────────────────────────────────────────────────────────────────────
+
+1️⃣  POSTMAN
+   ┌─────────────────────────────────────────────────────────────────────────┐
+   │ Method: POST                                                            │
+   │ URL: http://localhost:8765/tag-upload                                  │
+   │ Body: form-data                                                        │
+   │   • file: [Select Image File]                                         │
+   │   • general_thresh: 0.35                                              │
+   │   • character_thresh: 0.85                                            │
+   └─────────────────────────────────────────────────────────────────────────┘
+   📎 Import: Postman_Collection.json
+
+2️⃣  cURL
+   ┌─────────────────────────────────────────────────────────────────────────┐
+   │ curl -X POST "http://localhost:8765/tag-upload" \                       │
+   │   -F "file=@image.jpg" \                                               │
+   │   -F "general_thresh=0.35" \                                           │
+   │   -F "character_thresh=0.85"                                           │
+   └─────────────────────────────────────────────────────────────────────────┘
+   📄 More examples: curl_examples.sh
+
+3️⃣  POWERSHELL
+   ┌─────────────────────────────────────────────────────────────────────────┐
+   │ $form = @{                                                              │
+   │     file = Get-Item 'image.jpg'                                        │
+   │     general_thresh = '0.35'                                            │
+   │     character_thresh = '0.85'                                          │
+   │ }                                                                       │
+   │ Invoke-WebRequest -Uri "http://localhost:8765/tag-upload" \            │
+   │     -Form $form -Method Post                                           │
+   └─────────────────────────────────────────────────────────────────────────┘
+   📄 More examples: powershell_examples.ps1
+
+4️⃣  PYTHON (requests)
+   ┌─────────────────────────────────────────────────────────────────────────┐
+   │ import requests                                                          │
+   │                                                                          │
+   │ files = {"file": open("image.jpg", "rb")}                              │
+   │ data = {                                                                │
+   │     "general_thresh": 0.35,                                            │
+   │     "character_thresh": 0.85                                           │
+   │ }                                                                       │
+   │ response = requests.post(                                               │
+   │     "http://localhost:8765/tag-upload",                                │
+   │     files=files, data=data                                             │
+   │ )                                                                       │
+   └─────────────────────────────────────────────────────────────────────────┘
+
+5️⃣  JAVASCRIPT (Fetch API)
+   ┌─────────────────────────────────────────────────────────────────────────┐
+   │ const form = new FormData();                                             │
+   │ form.append("file", fileInput.files[0]);                               │
+   │ form.append("general_thresh", 0.35);                                   │
+   │ form.append("character_thresh", 0.85);                                 │
+   │                                                                          │
+   │ const response = await fetch(                                           │
+   │     "http://localhost:8765/tag-upload",                                │
+   │     { method: "POST", body: form }                                     │
+   │ );                                                                      │
+   │ const result = await response.json();                                  │
+   └─────────────────────────────────────────────────────────────────────────┘
+
+
+✅ RESPONSE EXAMPLE
+────────────────────────────────────────────────────────────────────────────
+
+Status 200 - Success:
+{
+  "status": "success",
+  "message": "Successfully tagged image with 45 tags",
+  "model": "wd-vit-tagger-v3",
+  "tags": [
+    "1girl",
+    "blue_hair",
+    "artist_name",
+    "anime",
+    "character_name",
+    ...
+  ],
+  "tags_hierarchical": {
+    "general": ["anime", "blue_hair", ...],
+    "character": ["character_name", ...],
+    "rating": ["safe", ...]
+  }
+}
+
+Status 400 - Invalid File Type:
+{
+  "detail": "File type not supported. Allowed: .jpg, .jpeg, .png, .gif, .webp, .bmp, .tiff"
+}
+
+Status 503 - Model Not Loaded:
+{
+  "detail": "WD-v3 model not loaded"
+}
+
+
+📁 FILES CREATED/MODIFIED
+────────────────────────────────────────────────────────────────────────────
+
+Modified:
+  ✏️  server.py                       → Added /tag-upload endpoint
+  ✏️  requirements.txt                → Added python-multipart
+
+Created:
+  📄 Postman_Collection.json          → Ready-to-import Postman collection
+  📄 API_UPLOAD_DOCUMENTATION.md      → Complete API documentation
+  📄 curl_examples.sh                 → cURL command examples
+  📄 powershell_examples.ps1          → PowerShell script examples
+  📄 FEATURE_UPLOAD_SUMMARY.md        → Feature overview & implementation details
+  📄 UPLOAD_QUICK_START.txt           → This file
+
+
+🚀 QUICK START CHECKLIST
+────────────────────────────────────────────────────────────────────────────
+
+□ 1. Install dependencies:
+     pip install -r requirements.txt
+
+□ 2. Start the server:
+     python server.py --port 8765
+
+□ 3. Choose your approach:
+     • Postman: Import Postman_Collection.json
+     • cURL: Copy examples from curl_examples.sh
+     • PowerShell: Run powershell_examples.ps1
+     • Python: Use the requests example
+     • JavaScript: Use the Fetch API example
+
+□ 4. Upload an image:
+     • Select your image file
+     • Adjust parameters if needed
+     • Send the request
+
+
+💡 TIPS & TRICKS
+────────────────────────────────────────────────────────────────────────────
+
+Stricter Tagging (fewer tags):
+  • Increase general_thresh: 0.50 (instead of 0.35)
+  • Increase character_thresh: 0.90 (instead of 0.85)
+
+More Permissive Tagging (more tags):
+  • Decrease general_thresh: 0.20
+  • Decrease character_thresh: 0.75
+
+Remove Underscores:
+  • Set remove_separator: true
+  • Result: "blue_hair" → "blue hair"
+
+Save Tags to File:
+  • Set save_xmp: true
+  • Creates XMP sidecar file with tags
+  • Preserves tags alongside image
+
+
+📊 ENDPOINT COMPARISON
+────────────────────────────────────────────────────────────────────────────
+
+Endpoint        │ Input Type      │ Use Case           │ Speed │ Flexibility
+─────────────────┼─────────────────┼────────────────────┼───────┼──────────
+/tag            │ File path (JSON)│ Server files       │ Fast  │ Low
+/tag-upload     │ Upload (Form)   │ Client files       │ Slower│ High ✓ NEW
+/tag-batch      │ Dir path (JSON) │ Batch processing   │ Slow  │ Low
+
+
+🔒 SECURITY CONSIDERATIONS
+────────────────────────────────────────────────────────────────────────────
+
+✓ Implemented:
+  • File type validation (whitelist)
+  • File size validation (minimum: 1KB)
+  • Automatic temporary file cleanup
+  • Exception handling and error messages
+
+Recommended for Production:
+  • Add rate limiting (e.g., SlowAPI)
+  • Implement authentication (e.g., API keys)
+  • Enable HTTPS/TLS encryption
+  • Add upload size limit (e.g., 50MB)
+  • Scan files for viruses
+  • Log all API calls (audit trail)
+  • Add metrics/monitoring
+
+
+📖 DOCUMENTATION FILES
+────────────────────────────────────────────────────────────────────────────
+
+Start here:
+  1. FEATURE_UPLOAD_SUMMARY.md        → Overview & implementation details
+  2. API_UPLOAD_DOCUMENTATION.md      → Complete API reference
+  3. Postman_Collection.json          → Test with Postman
+
+For specific use cases:
+  • curl_examples.sh                  → Unix/Linux/macOS/Git Bash
+  • powershell_examples.ps1           → Windows PowerShell
+  • FEATURE_UPLOAD_SUMMARY.md         → Python, JavaScript, general info
+
+
+🎓 NEXT STEPS
+────────────────────────────────────────────────────────────────────────────
+
+Optional enhancements for production use:
+
+1. Rate Limiting
+   pip install slowapi
+   → Limit requests per client/time
+
+2. Authentication
+   → Add API key validation
+   → Implement JWT tokens
+
+3. Batch Upload
+   → Support multiple file uploads in single request
+   → Return progress updates
+
+4. Advanced Parameters
+   → Custom model selection
+   → Output format options
+
+5. Webhooks
+   → Async processing with callbacks
+   → Server-to-client result notification
+
+
+═══════════════════════════════════════════════════════════════════════════════
+                              READY TO USE! ✨
+═══════════════════════════════════════════════════════════════════════════════
+
+For questions or detailed examples, see the documentation files.
+Happy tagging! 🎨
+
+```

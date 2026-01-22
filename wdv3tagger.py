@@ -53,9 +53,45 @@ class ModelConfig:
 
 # Available models
 MODELS = {
-    "wd-v3": ModelConfig(
+    "wd-vit-v3": ModelConfig(
         name="SmilingWolf/wd-vit-tagger-v3",
         repo="SmilingWolf/wd-vit-tagger-v3",
+        label_filename="selected_tags.csv",
+        subfolder="",
+        target_size=448,
+        input_format="NHWC",
+        model_file="model.onnx"
+    ),
+    "wd-vit-large-v3": ModelConfig(
+        name="SmilingWolf/wd-vit-large-tagger-v3",
+        repo="SmilingWolf/wd-vit-large-tagger-v3",
+        label_filename="selected_tags.csv",
+        subfolder="",
+        target_size=448,
+        input_format="NHWC",
+        model_file="model.onnx"
+    ),
+    "wd-eva-v3": ModelConfig(
+        name="SmilingWolf/wd-eva02-large-tagger-v3",
+        repo="SmilingWolf/wd-eva02-large-tagger-v3",
+        label_filename="selected_tags.csv",
+        subfolder="",
+        target_size=448,
+        input_format="NHWC",
+        model_file="model.onnx"
+    ),
+    "wd-swinv2-v2": ModelConfig(
+        name="SmilingWolf/wd-v1-4-swinv2-tagger-v2",
+        repo="SmilingWolf/wd-v1-4-swinv2-tagger-v2",
+        label_filename="selected_tags.csv",
+        subfolder="",
+        target_size=448,
+        input_format="NHWC",
+        model_file="model.onnx"
+    ),
+    "wd-convnext-v3": ModelConfig(
+        name="SmilingWolf/wd-convnext-tagger-v3",
+        repo="SmilingWolf/wd-convnext-tagger-v3",
         label_filename="selected_tags.csv",
         subfolder="",
         target_size=448,
@@ -66,15 +102,24 @@ MODELS = {
         name="cella110n/cl_tagger",
         repo="cella110n/cl_tagger",
         label_filename="tag_mapping.json",
-        subfolder="cl_tagger_1_02",
+        subfolder="cl_tagger_1_01",
         target_size=448,
         input_format="NCHW",
         model_file="model.onnx"
+    ),
+    "camie-tagger-v2": ModelConfig(
+        name="Camais03/camie-tagger-v2",   
+        repo="Camais03/camie-tagger-v2",
+        label_filename="camie-tagger-v2-metadata.json",
+        subfolder="",
+        target_size=512,
+        input_format="NCHW",
+        model_file="camie-tagger-v2.onnx"
     )
 }
 
 # Select active model - change this to switch between models
-ACTIVE_MODEL = "wd-v3"  # Options: "wd-v3" or "cl-tagger"
+ACTIVE_MODEL = "wd-convnext-v3" # Options "wd-convnext-v3", "wd-swinv2-v2", "wd-vit-large-v3", "wd-vit-v3", "wd-vit-large-v3", "wd-eva-v3", "cl-tagger", or "camie-tagger-v2"
 
 # File extension support and MIME type mapping
 type_map = {
@@ -93,7 +138,6 @@ def download_model(model_repo):
     model_path = huggingface_hub.hf_hub_download(model_repo, model_config.model_file, subfolder=model_config.subfolder)
     return csv_path, model_path
 
-# Load model and labels
 # Image preprocessing function / Memproses gambar
 def prepare_image(image, target_size, input_format="NHWC"):
     """
@@ -152,81 +196,172 @@ def prepare_image(image, target_size, input_format="NHWC"):
         if resized_image is not None:
             resized_image.close()
 
+# Load model and labels
 class LabelData:
-    def __init__(self, names, rating, general, character):
-        self.names = names
-        self.rating = rating
-        self.general = general
-        self.character = character
+    """Store tag information with flexible category support"""
+    def __init__(self, names, categories=None):
+        self.names = names  # List of tag names indexed by position
+        self.categories = categories or {}  # Dict: category_name -> list of indices
+    
+    # Backward compatibility properties
+    @property
+    def rating(self):
+        return self.categories.get('rating', [])
+    
+    @property
+    def general(self):
+        return self.categories.get('general', [])
+    
+    @property
+    def character(self):
+        return self.categories.get('character', [])
 
 def load_tags_from_csv(csv_path: str) -> LabelData:
     """Load tags from CSV format (selected_tags.csv)"""
     df = pd.read_csv(csv_path)
+    
+    # Map category numbers to category names
+    category_mapping = {
+        0: 'general',
+        4: 'character',
+        9: 'rating'
+    }
+    
+    # Build categories dict dynamically
+    categories = {}
+    for cat_num, cat_name in category_mapping.items():
+        indices = list(np.where(df["category"] == cat_num)[0])
+        if indices:
+            categories[cat_name] = indices
+    
+    # Also capture any other categories not in the mapping
+    unique_categories = df["category"].unique()
+    for cat_num in unique_categories:
+        if cat_num not in category_mapping:
+            cat_name = f'category_{int(cat_num)}'
+            indices = list(np.where(df["category"] == cat_num)[0])
+            if indices:
+                categories[cat_name] = indices
+    
     tag_data = LabelData(
         names=df["name"].tolist(),
-        rating=list(np.where(df["category"] == 9)[0]),
-        general=list(np.where(df["category"] == 0)[0]),
-        character=list(np.where(df["category"] == 4)[0]),
+        categories=categories
     )
     return tag_data
 
 def load_tags_from_json(json_path: str) -> LabelData:
-    """Load tags from JSON format (tag_mapping.json)
+    """Load tags from JSON format
     
-    Expected JSON structure:
-    {
-        "0": {"tag": "tag_name", "category": "Rating|General|Character"},
-        "1": {"tag": "another_tag", "category": "General"},
-        ...
-    }
+    Supports two formats:
+    1. CL-Tagger format:
+       {
+           "0": {"tag": "tag_name", "category": "Rating|General|Character"},
+           "1": {"tag": "another_tag", "category": "General"},
+       }
+    
+    2. Camie-Tagger-v2 format:
+       {
+           "model_info": {...},
+           "dataset_info": {
+               "tag_mapping": {
+                   "tag_to_idx": {
+                       "year_2005": 0,
+                       "tag_name": 1,
+                       ...
+                   },
+                   "tag_to_category": {
+                       "year_2005": "year",
+                       "tag_name": "general",
+                       ...
+                   }
+               }
+           }
+       }
     """
     with open(json_path, 'r', encoding='utf-8') as f:
-        tag_mapping = json.load(f)
+        data = json.load(f)
     
-    # Convert JSON structure to arrays indexed by position
     names = []
-    rating_indices = []
-    general_indices = []
-    character_indices = []
     
-    # Sort by numeric key to maintain order
-    for idx_str in sorted(tag_mapping.keys(), key=lambda x: int(x)):
-        idx = int(idx_str)
-        entry = tag_mapping[idx_str]
-        tag_name = entry.get("tag", "")
-        category = entry.get("category", "").lower()
+    # Check if this is camie-tagger-v2 format (has model_info and dataset_info)
+    if "model_info" in data and "dataset_info" in data:
+        # Camie-Tagger-v2 format
+        dataset_info = data.get("dataset_info", {})
+        tag_mapping = dataset_info.get("tag_mapping", {})
+        tag_to_idx = tag_mapping.get("tag_to_idx", {})
+        tag_to_category = tag_mapping.get("tag_to_category", {})
         
-        # Ensure names list is long enough
-        while len(names) <= idx:
-            names.append("")
-        names[idx] = tag_name
+        # Build names list from tag_to_idx
+        for tag_name, idx in tag_to_idx.items():
+            while len(names) <= idx:
+                names.append("")
+            names[idx] = tag_name
         
-        # Categorize based on category field
-        if category == "rating":
-            rating_indices.append(idx)
-        elif category == "character":
-            character_indices.append(idx)
-        else:  # "general" or any other category defaults to general
-            general_indices.append(idx)
+        # Build categories dict dynamically from tag_to_category
+        categories = {}
+        for tag_name, category in tag_to_category.items():
+            if tag_name in tag_to_idx:
+                idx = tag_to_idx[tag_name]
+                category_lower = category.lower()
+                
+                # Add to categories dict
+                if category_lower not in categories:
+                    categories[category_lower] = []
+                categories[category_lower].append(idx)
+    
+    else:
+        # CL-Tagger format: direct mapping {"0": {"tag": ..., "category": ...}, ...}
+        tag_mapping = data
+        categories = {}
+        
+        # Sort by numeric key to maintain order
+        for idx_str in sorted(tag_mapping.keys(), key=lambda x: int(x) if x.isdigit() else float('inf')):
+            if not idx_str.isdigit():
+                continue
+            
+            idx = int(idx_str)
+            entry = tag_mapping[idx_str]
+            tag_name = entry.get("tag", "")
+            category = entry.get("category", "").lower()
+            
+            # Ensure names list is long enough
+            while len(names) <= idx:
+                names.append("")
+            names[idx] = tag_name
+            
+            # Add to categories dict
+            if category:
+                if category not in categories:
+                    categories[category] = []
+                categories[category].append(idx)
     
     tag_data = LabelData(
         names=names,
-        rating=rating_indices,
-        general=general_indices,
-        character=character_indices,
+        categories=categories
     )
     return tag_data
 
 def load_model_and_tags(model_repo):
-    csv_path, model_path = download_model(model_repo)
+    model_config = MODELS[ACTIVE_MODEL]
     
-    # Check if label file is JSON or CSV
-    if csv_path.lower().endswith('.json'):
-        print(f"Loading tags from JSON: {csv_path}")
-        tag_data = load_tags_from_json(csv_path)
+    # Download model only (labels will be downloaded separately if needed)
+    model_path = huggingface_hub.hf_hub_download(model_repo, model_config.model_file, subfolder=model_config.subfolder)
+    
+    # Load tag data only if a label file is configured
+    tag_data = None
+    if model_config.label_filename:
+        csv_path = huggingface_hub.hf_hub_download(model_repo, model_config.label_filename, subfolder=model_config.subfolder)
+        
+        # Check if label file is JSON or CSV
+        if csv_path.lower().endswith('.json'):
+            print(f"Loading tags from JSON: {csv_path}")
+            tag_data = load_tags_from_json(csv_path)
+        else:
+            print(f"Loading tags from CSV: {csv_path}")
+            tag_data = load_tags_from_csv(csv_path)
     else:
-        print(f"Loading tags from CSV: {csv_path}")
-        tag_data = load_tags_from_csv(csv_path)
+        print("No label file configured for this model")
+    
     # CUDA/CPU check and reporting
     cuda_available = False
     try:
@@ -255,26 +390,117 @@ def load_model_and_tags(model_repo):
     print(f"  Shape: {input_info.shape}")
     print(f"  Type: {input_info.type}")
 
-    model_config = MODELS[ACTIVE_MODEL]
     return model, tag_data, model_config.target_size, model_config.input_format
 
 # Gather all tags as per user settings
 def process_predictions_with_thresholds(preds, tag_data, character_thresh, general_thresh, hide_rating_tags, character_tags_first):
+    """
+    Process model predictions and extract tags based on thresholds.
+    
+    Returns:
+        Dictionary with category names as keys and sorted tag lists as values
+    """
     # Extract prediction scores
     scores = preds.flatten()
     
-    # Filter and sort character and general tags based on thresholds / Filter dan pengurutan tag berdasarkan ambang batas
-    character_tags = [tag_data.names[i] for i in tag_data.character if scores[i] >= character_thresh]
-    general_tags = [tag_data.names[i] for i in tag_data.general if scores[i] >= general_thresh]
+    # Handle case where tag_data is None (models without tag hierarchy)
+    if tag_data is None:
+        # Return tags as strings with indices above general_thresh
+        return {
+            'general': sorted([str(i) for i, score in enumerate(scores) if score >= general_thresh])
+        }
     
-    # Optionally filter rating tags
-    rating_tags = [] if hide_rating_tags else [tag_data.names[i] for i in tag_data.rating]
+    # Process all categories dynamically
+    categorized_tags = {}
+    
+    for category_name, indices in tag_data.categories.items():
+        # Special handling for specific categories
+        if category_name == 'rating' and hide_rating_tags:
+            continue  # Skip rating tags if hidden
+        
+        # Determine threshold for this category
+        if category_name == 'character':
+            threshold = character_thresh
+        else:
+            threshold = general_thresh
+        
+        # Extract tags for this category
+        tags = [tag_data.names[i] for i in indices if scores[i] >= threshold]
+        if tags:
+            categorized_tags[category_name] = tags
+    
+    # Ensure all categories exist in output
+    for category_name in tag_data.categories.keys():
+        if category_name not in categorized_tags:
+            if not (category_name == 'rating' and hide_rating_tags):
+                categorized_tags[category_name] = []
+    
+    return categorized_tags
 
-    # Sort tags based on user preference / Mengurutkan tags berdasarkan keinginan pengguna
-    final_tags = character_tags + general_tags if character_tags_first else general_tags + character_tags
-    final_tags += rating_tags  # Add rating tags at the end if not hidden
-
-    return final_tags
+def extract_tags_from_image(
+    image_path: str,
+    model,
+    tag_data,
+    target_size: int,
+    input_format: str,
+    general_thresh: float = 0.35,
+    character_thresh: float = 0.85,
+    hide_rating_tags: bool = True,
+    character_tags_first: bool = False,
+    remove_separator: bool = False
+) -> dict[str, list[str]]:
+    """
+    Extract tags from an image and return them organized by category.
+    
+    Args:
+        image_path: Path to the image file
+        model: ONNX Runtime inference session
+        tag_data: LabelData object with tag information
+        target_size: Target image size for model input
+        input_format: Input format ("NHWC" or "NCHW")
+        general_thresh: Threshold for general tags
+        character_thresh: Threshold for character tags
+        hide_rating_tags: Whether to exclude rating tags
+        character_tags_first: Order tags with characters first
+        remove_separator: Replace underscores with spaces in tag names
+    
+    Returns:
+        Dictionary with keys 'general', 'character', 'rating' containing sorted tag lists
+    """
+    from PIL import Image
+    
+    # Open and process image
+    with Image.open(image_path) as image:
+        processed_image = prepare_image(image, target_size, input_format)
+        
+        if processed_image is None:
+            raise ValueError(f"Image preprocessing failed for {image_path}")
+        
+        # Run inference
+        preds = model.run(None, {model.get_inputs()[0].name: processed_image})[0]
+    
+    # Process predictions to get categorized tags (now returns dict)
+    categorized_tags = process_predictions_with_thresholds(
+        preds,
+        tag_data,
+        character_thresh,
+        general_thresh,
+        hide_rating_tags,
+        character_tags_first
+    )
+    
+    # Apply separator removal if requested
+    if remove_separator:
+        categorized_tags = {
+            cat: [tag.replace("_", " ") for tag in tags]
+            for cat, tags in categorized_tags.items()
+        }
+    
+    # Sort each category alphabetically
+    for category in categorized_tags:
+        categorized_tags[category].sort()
+    
+    return categorized_tags
 
 # Check whether image extensions are set correctly and filter out unsupported ones
 def validate_file_format(file_path: str, output_to) -> tuple:
@@ -493,30 +719,23 @@ def tag_images(image_folder, recursive=True, general_thresh=0.35, character_thre
                             return
                 
                 print(f"Processing {image_path}...")
-                        
-                with Image.open(image_path) as image:
-                    processed_image = prepare_image(image, target_size, input_format)
-                    
-                    # Validate processed image
-                    if processed_image is None:
-                        raise ValueError(f"Image preprocessing failed for {image_path}")
-                    
-                    # Validate shape based on input format
-                    if input_format.upper() == "NCHW":
-                        expected_shape = (1, 3, target_size, target_size)
-                    else:
-                        expected_shape = (1, target_size, target_size, 3)
-                    
-                    if processed_image.shape != expected_shape:
-                        raise ValueError(f"Invalid image dimensions: {processed_image.shape}, expected {expected_shape}")
-                    
-                    # Run inference with timeout protection
-                    preds = run_inference_with_timeout(processed_image, timeout=60)
-
-                final_tags = process_predictions_with_thresholds(
-                    preds, tag_data, character_thresh, general_thresh,
-                    hide_rating_tags, character_tags_first
+                
+                # Extract tags using the new method
+                tags_hierarchical = extract_tags_from_image(
+                    image_path=image_path,
+                    model=model,
+                    tag_data=tag_data,
+                    target_size=target_size,
+                    input_format=input_format,
+                    general_thresh=general_thresh,
+                    character_thresh=character_thresh,
+                    hide_rating_tags=hide_rating_tags,
+                    character_tags_first=character_tags_first,
+                    remove_separator=remove_separator
                 )
+                
+                # Flatten tags for storage (preserve all tags in order)
+                final_tags = tags_hierarchical["general"] + tags_hierarchical["character"] + tags_hierarchical["rating"]
 
                 process_image_file(image_path, image_folder, output_to, remove_separator, final_tags, hierarchical_prefix, overwrite_tags)
 
