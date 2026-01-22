@@ -80,8 +80,8 @@ MODELS = {
         model_file="model.onnx"
     ),
     "wd-swinv2-v3": ModelConfig(
-        name="SmilingWolf/wd-v1-4-swinv2-tagger-v3",
-        repo="SmilingWolf/wd-v1-4-swinv2-tagger-v3",
+        name="SmilingWolf/wd-swinv2-tagger-v3",
+        repo="SmilingWolf/wd-swinv2-tagger-v3",
         label_filename="selected_tags.csv",
         subfolder="",
         target_size=448,
