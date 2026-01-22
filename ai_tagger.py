@@ -1,5 +1,4 @@
 import os
-import gradio as gr
 import numpy as np
 import csv
 import sys
@@ -793,40 +792,6 @@ def tag_images(image_folder, model=None, recursive=True, general_thresh=0.35, ch
         print(error_message)
         return error_message, "", ""
     
-    
     status_message = f"DONE -- Processed files: {len(processed_files)} -- Skipped files: {len(skipped_files)} -- See console for more details"
     print("\033[92mDONE\033[0m")
     return status_message, "\n".join(processed_files), "\n".join(skipped_files)
-
-iface = gr.Interface(
-    fn=tag_images,
-    inputs=[
-        gr.Textbox(label="Enter the path to the image directory"),
-        gr.Dropdown(
-            choices=list(MODELS.keys()),
-            value=ACTIVE_MODEL,
-            label="Select Model",
-            info="Choose the AI model to use for tagging"
-        ),
-        gr.Checkbox(label="Process subdirectories", value=True),
-        gr.Slider(minimum=0, maximum=1, step=0.01, value=0.35, label="General tags threshold"),
-        gr.Slider(minimum=0, maximum=1, step=0.01, value=0.85, label="Character tags threshold"),
-        gr.Checkbox(label="Hide rating tags", value=True),
-        gr.Checkbox(label="Character tags first"),
-        gr.Checkbox(label="Remove separator", value=False),
-        gr.Checkbox(label="Overwrite existing metadata tags", value=False),
-        gr.Textbox(label="hierarchical prefix for XMP tags (e.g., 'st')", value="st"),
-        gr.Radio(choices=["Text", "Metadata", "XMP"], value="XMP", label="Output to")        
-    ],
-    outputs=[
-        gr.Textbox(label="Status"),
-        gr.Textbox(label="Processed Files"),
-        gr.Textbox(label="Skipped Files")
-    ],
-    title="Image Tagging with Multiple AI Models",
-    description="Tag all images in a directory using various AI models (WD-v3, EVA-v3, ConvNeXt-v3, CL-Tagger, CAMIE-Tagger). Supports JPG, JPEG, PNG, GIF, WEBP, BMP, TIFF. Check 'Remove separator' to replace '_' with spaces in tags. Use Flag to generate a report."
-)
-
-if __name__ == "__main__":
-    ui = True
-    iface.launch(inbrowser=True)
