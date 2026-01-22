@@ -2,12 +2,13 @@
   "info": {
     "_postman_id": "ai-image-auto-tagger-api",
     "name": "AI Image Auto Tagger API",
-    "description": "API collection for AI Image Auto Tagger with multipart upload support",
-    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+    "description": "API collection for AI Image Auto Tagger with multi-model support and multipart upload",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "version": "2.1.0"
   },
   "item": [
     {
-      "name": "Health Check",
+      "name": "Health Check & Cache Status",
       "request": {
         "method": "GET",
         "header": [],
@@ -18,7 +19,7 @@
           "port": "8765",
           "path": [""]
         },
-        "description": "Check if the API is running and which models are loaded"
+        "description": "Check if the API is running, view cache statistics and available models"
       },
       "response": []
     },
@@ -34,7 +35,7 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"image_path\": \"C:\\\\Users\\\\YourUser\\\\Pictures\\\\example.jpg\",\n  \"general_thresh\": 0.35,\n  \"character_thresh\": 0.85,\n  \"hide_rating_tags\": false,\n  \"character_tags_first\": false,\n  \"remove_separator\": false,\n  \"hierarchical_prefix\": \"wd\",\n  \"save_xmp\": false,\n  \"overwrite_tags\": false\n}"
+          "raw": "{\n  \"image_path\": \"C:\\\\Users\\\\YourUser\\\\Pictures\\\\example.jpg\",\n  \"model\": \"wd-convnext-v3\",\n  \"general_thresh\": 0.35,\n  \"character_thresh\": 0.85,\n  \"hide_rating_tags\": false,\n  \"character_tags_first\": false,\n  \"remove_separator\": false,\n  \"hierarchical_prefix\": \"wd\",\n  \"save_xmp\": false,\n  \"overwrite_tags\": false\n}"
         },
         "url": {
           "raw": "http://localhost:8765/tag",
@@ -43,7 +44,7 @@
           "port": "8765",
           "path": ["tag"]
         },
-        "description": "Tag an image using a local file path"
+        "description": "Tag an image using a local file path. Optional: specify model parameter (wd-vit-v3, wd-vit-large-v3, wd-eva-v3, wd-swinv2-v3, wd-convnext-v3, cl-tagger, camie-tagger-v2)"
       },
       "response": []
     },
@@ -60,6 +61,12 @@
               "type": "file",
               "src": [],
               "description": "Image file to upload (jpg, png, gif, webp, bmp, tiff)"
+            },
+            {
+              "key": "model",
+              "value": "wd-convnext-v3",
+              "type": "text",
+              "description": "Model ID (optional): wd-vit-v3, wd-vit-large-v3, wd-eva-v3, wd-swinv2-v3, wd-convnext-v3, cl-tagger, camie-tagger-v2"
             },
             {
               "key": "general_thresh",
@@ -112,7 +119,7 @@
           "port": "8765",
           "path": ["tag-upload"]
         },
-        "description": "Tag an image by uploading it as multipart form data. Select your image file in the 'file' parameter."
+        "description": "Tag an image by uploading it as multipart form data. Supports multi-model selection. Select your image file in the 'file' parameter."
       },
       "response": []
     },
@@ -128,7 +135,7 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"image_path\": \"C:\\\\Users\\\\YourUser\\\\Pictures\",\n  \"general_thresh\": 0.35,\n  \"character_thresh\": 0.85,\n  \"hide_rating_tags\": false,\n  \"character_tags_first\": false,\n  \"remove_separator\": false,\n  \"hierarchical_prefix\": \"wd\",\n  \"save_xmp\": true,\n  \"overwrite_tags\": false\n}"
+          "raw": "{\n  \"image_path\": \"C:\\\\Users\\\\YourUser\\\\Pictures\",\n  \"model\": \"wd-eva-v3\",\n  \"general_thresh\": 0.35,\n  \"character_thresh\": 0.85,\n  \"hide_rating_tags\": false,\n  \"character_tags_first\": false,\n  \"remove_separator\": false,\n  \"hierarchical_prefix\": \"wd\",\n  \"save_xmp\": true,\n  \"overwrite_tags\": false\n}"
         },
         "url": {
           "raw": "http://localhost:8765/tag-batch",
@@ -137,7 +144,7 @@
           "port": "8765",
           "path": ["tag-batch"]
         },
-        "description": "Tag all images in a directory (recursive)"
+        "description": "Tag all images in a directory (recursive). Optional: specify model parameter for batch processing"
       },
       "response": []
     }

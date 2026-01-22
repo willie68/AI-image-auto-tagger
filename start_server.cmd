@@ -3,6 +3,9 @@ echo ========================================
 echo AI Image Auto Tagger - REST API Server
 echo ========================================
 echo.
+echo Usage: start_server.cmd [--port PORT] [--workers WORKERS] [--model MODEL]
+echo Example: start_server.cmd --port 8765 --workers 4 --model wd-convnext-v3
+echo.
 
 echo Activating virtual environment...
 call .venv\Scripts\activate.bat

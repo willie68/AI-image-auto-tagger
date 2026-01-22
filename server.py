@@ -466,6 +466,12 @@ API Documentation: http://localhost:PORT/docs
         choices=list(ai_tagger.MODELS.keys()),
         help=f"Model to use for tagging (default: {ai_tagger.ACTIVE_MODEL})"
     )
+    parser.add_argument(
+        "-w", "--workers",
+        type=int,
+        default=4,
+        help="Number of worker processes for parallel request handling (default: 4, recommended: 4-6 for RTX 2000, 6-8 for RTX 5080)"
+    )
     args = parser.parse_args()
     
     # Override the active model based on CLI argument
@@ -474,13 +480,25 @@ API Documentation: http://localhost:PORT/docs
         print(f"Model override: {args.model}")
     
     print(f"Starting AI Image Auto Tagger API Server on port {args.port}")
+    print(f"Workers: {args.workers} (parallel request handling)")
     print(f"Model: {ai_tagger.MODELS[args.model].name}")
     print(f"Binding to 0.0.0.0:{args.port}")
     print(f"API Documentation: http://localhost:{args.port}/docs")
     
-    uvicorn.run(
-        app,
-        host="0.0.0.0",
-        port=args.port,
-        log_level="info"
-    )
+    if args.workers > 1:
+        # Multi-worker mode: pass app as import string
+        uvicorn.run(
+            "server:app",
+            host="0.0.0.0",
+            port=args.port,
+            workers=args.workers,
+            log_level="info"
+        )
+    else:
+        # Single-worker mode: pass app object directly
+        uvicorn.run(
+            app,
+            host="0.0.0.0",
+            port=args.port,
+            log_level="info"
+        )

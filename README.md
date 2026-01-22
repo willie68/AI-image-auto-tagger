@@ -23,10 +23,16 @@ The successor of WD14 tagger and an alternative to DeepDanbooru - now  with a me
 - **Supported formats**: JPG, PNG, GIF, BMP, WebP, TIFF
 
 ### User Features
+- **🚀 Multi-Model Support**: Load multiple models simultaneously with intelligent caching
+  - **On-demand loading**: Models loaded only when requested
+  - **LRU cache**: Keep up to 3 models in memory (configurable)
+  - **Per-request selection**: Choose different models for each API call
+  - **Automatic eviction**: Least recently used model removed when cache is full
 - **REST API Server**: FastAPI endpoints for integration with MCSPhotoIndex and other systems
-  - `/tag` - Tag single image from file path (JSON)
-  - `/tag-batch` - Batch process directory (JSON)
-  - `/tag-upload` - **NEW**: Upload and tag image with multipart form data
+  - `/tag` - Tag single image from file path (JSON) with optional model parameter
+  - `/tag-batch` - Batch process directory (JSON) with optional model parameter
+  - `/tag-upload` - Upload and tag image with multipart form data + model selection
+  - `/` - Health check with cache statistics and available models
 - **Flexible thresholds**: Configurable confidence thresholds for tag detection
 - **Tag filtering**: Hide rating tags, customize tag order, remove underscores
 - **Metadata preservation**: Optional merging with existing tags
@@ -58,7 +64,7 @@ You can select different models for each entry point:
 
 **Server:**
 ```bash
-python server.py --port 8765 --model wd-convnext-v3
+python server.py --port 8765 --model wd-convnext-v3 --workers 4
 ```
 
 **CLI:**
@@ -130,17 +136,34 @@ See [Model Selection Guide](docs/MODELS.md) for detailed comparison and recommen
 
 Start the server:
 ```bash
+# Start with default model (on-demand loading)
 python server.py --port 8765
+
+# Start with 4 workers for parallel request handling
+python server.py --port 8765 --workers 4
+
+# Set default model preference
+python server.py --port 8765 --model wd-convnext-v3 --workers 4
 ```
 
+**🚀 NEW: Multi-Model Support**
+- On-demand model loading (no pre-loading)
+- LRU cache for multiple models (up to 3 by default)
+- Per-request model selection
+- Automatic memory management
+- **Parallel processing**: Configure workers for concurrent requests (default: 4)
+  - RTX 2000 (8GB): 4-6 workers recommended
+  - RTX 5080 (16GB): 6-8 workers recommended
+
 Server endpoints:
-- `GET /` - Health check and model status
-- `POST /tag` - Tag single image with file path (JSON request)
-- `POST /tag-batch` - Batch process directory (JSON request)
-- `POST /tag-upload` - **NEW**: Upload and tag image (Multipart form data)
+- `GET /` - Health check, cache status and available models
+- `POST /tag` - Tag single image with file path (JSON request) + optional model selection
+- `POST /tag-batch` - Batch process directory (JSON request) + optional model selection
+- `POST /tag-upload` - Upload and tag image (Multipart form data) + optional model selection
 
 #### Example 1: Tag image from file path
 ```bash
+# Use default model
 curl -X POST "http://localhost:8765/tag" \
   -H "Content-Type: application/json" \
   -d '{
@@ -150,16 +173,31 @@ curl -X POST "http://localhost:8765/tag" \
     "character_thresh": 0.85,
     "hierarchical_prefix": "wd"
   }'
+
+# Use specific model
+curl -X POST "http://localhost:8765/tag" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "image_path": "/path/to/image.jpg",
+    "model": "wd-eva-v3",
+    "save_xmp": true
+  }'
 ```
 
-#### Example 2: Tag image by uploading file (NEW)
+#### Example 2: Tag image by uploading file
 ```bash
+# Upload with default model
 curl -X POST "http://localhost:8765/tag-upload" \
   -F "file=@/path/to/image.jpg" \
   -F "general_thresh=0.35" \
   -F "character_thresh=0.85" \
-  -F "remove_separator=false" \
   -F "save_xmp=false"
+
+# Upload with specific model
+curl -X POST "http://localhost:8765/tag-upload" \
+  -F "file=@/path/to/image.jpg" \
+  -F "model=wd-convnext-v3" \
+  -F "general_thresh=0.35"
 ```
 
 #### Example 3: Batch process directory
@@ -168,11 +206,17 @@ curl -X POST "http://localhost:8765/tag-batch" \
   -H "Content-Type: application/json" \
   -d '{
     "image_path": "/path/to/images",
+    "model": "wd-convnext-v3",
     "save_xmp": true,
     "general_thresh": 0.35,
     "character_thresh": 0.85,
     "hierarchical_prefix": "wd"
   }'
+```
+
+#### Example 4: Check cache status
+```bash
+curl http://localhost:8765/
 ```
 
 **API Documentation:** Visit `http://localhost:8765/docs` for interactive Swagger UI
