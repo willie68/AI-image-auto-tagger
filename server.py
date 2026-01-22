@@ -1,9 +1,9 @@
 """
 FastAPI REST Server for AI Image Auto Tagger
-Provides HTTP endpoints to tag images with wd-vit-tagger-v3 model
+Provides HTTP endpoints to tag images with multiple AI models
 """
 
-import wdv3tagger
+import ai_tagger
 from fastapi import FastAPI, HTTPException, UploadFile, File, Form
 from pydantic import BaseModel, Field
 from contextlib import asynccontextmanager
@@ -66,12 +66,12 @@ async def lifespan(app: FastAPI):
     # Startup
     print("Loading AI models...")
     
-    # Load active model (configured in wdv3tagger.ACTIVE_MODEL)
-    model_name = wdv3tagger.ACTIVE_MODEL
-    model_config = wdv3tagger.MODELS[model_name]
+    # Load active model (configured in ai_tagger.ACTIVE_MODEL)
+    model_name = ai_tagger.ACTIVE_MODEL
+    model_config = ai_tagger.MODELS[model_name]
     print(f"  Loading {model_config.name}...")
     try:
-        model, tag_data, target_size, input_format = wdv3tagger.load_model_and_tags(model_config.repo)
+        model, tag_data, target_size, input_format = ai_tagger.load_model_and_tags(model_config.repo)
         model_cache["wd_model"] = model
         model_cache["wd_tag_data"] = tag_data
         model_cache["wd_target_size"] = target_size
@@ -152,7 +152,7 @@ async def tag_image(request: TagRequest):
     
     # Check file size
     file_size = os.path.getsize(request.image_path)
-    if file_size < wdv3tagger.MIN_FILE_SIZE_BYTES:
+    if file_size < ai_tagger.MIN_FILE_SIZE_BYTES:
         return TagResponse(
             status="skipped",
             message=f"File size too small ({file_size} bytes)",
@@ -202,7 +202,7 @@ async def tag_image(request: TagRequest):
     
     try:
         # Extract tags using the centralized method
-        tags_hierarchical = wdv3tagger.extract_tags_from_image(
+        tags_hierarchical = ai_tagger.extract_tags_from_image(
             request.image_path,
             model_cache["wd_model"],
             model_cache["wd_tag_data"],
@@ -299,7 +299,7 @@ async def tag_upload(
         # Save uploaded file to temporary location
         content = await file.read()
         
-        if len(content) < wdv3tagger.MIN_FILE_SIZE_BYTES:
+        if len(content) < ai_tagger.MIN_FILE_SIZE_BYTES:
             return TagResponse(
                 status="skipped",
                 message=f"File size too small ({len(content)} bytes)",
@@ -312,7 +312,7 @@ async def tag_upload(
             f.write(content)
         
         # Extract tags using the centralized method
-        tags_hierarchical = wdv3tagger.extract_tags_from_image(
+        tags_hierarchical = ai_tagger.extract_tags_from_image(
             temp_path,
             model_cache["wd_model"],
             model_cache["wd_tag_data"],
@@ -389,7 +389,7 @@ async def tag_batch(request: TagRequest):
     
     try:
         # Call the existing tag_images function with recursive=True
-        _, processed, skipped = wdv3tagger.tag_images(
+        _, processed, skipped = ai_tagger.tag_images(
             image_folder=request.image_path,
             recursive=True,
             general_thresh=request.general_thresh,
@@ -449,19 +449,19 @@ API Documentation: http://localhost:PORT/docs
     parser.add_argument(
         "-m", "--model",
         type=str,
-        default=wdv3tagger.ACTIVE_MODEL,
-        choices=list(wdv3tagger.MODELS.keys()),
-        help=f"Model to use for tagging (default: {wdv3tagger.ACTIVE_MODEL})"
+        default=ai_tagger.ACTIVE_MODEL,
+        choices=list(ai_tagger.MODELS.keys()),
+        help=f"Model to use for tagging (default: {ai_tagger.ACTIVE_MODEL})"
     )
     args = parser.parse_args()
     
     # Override the active model based on CLI argument
-    if args.model != wdv3tagger.ACTIVE_MODEL:
-        wdv3tagger.ACTIVE_MODEL = args.model
+    if args.model != ai_tagger.ACTIVE_MODEL:
+        ai_tagger.ACTIVE_MODEL = args.model
         print(f"Model override: {args.model}")
     
     print(f"Starting AI Image Auto Tagger API Server on port {args.port}")
-    print(f"Model: {wdv3tagger.MODELS[args.model].name}")
+    print(f"Model: {ai_tagger.MODELS[args.model].name}")
     print(f"Binding to 0.0.0.0:{args.port}")
     print(f"API Documentation: http://localhost:{args.port}/docs")
     

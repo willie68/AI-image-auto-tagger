@@ -1,4 +1,4 @@
-import wdv3tagger
+import ai_tagger
 import argparse
 
 if __name__ == '__main__':
@@ -17,9 +17,9 @@ if __name__ == '__main__':
     parser.add_argument(
         "-m", "--model",
         type=str,
-        default=wdv3tagger.ACTIVE_MODEL,
-        choices=list(wdv3tagger.MODELS.keys()),
-        help=f"Model to use for tagging (default: {wdv3tagger.ACTIVE_MODEL})"
+        default=ai_tagger.ACTIVE_MODEL,
+        choices=list(ai_tagger.MODELS.keys()),
+        help=f"Model to use for tagging (default: {ai_tagger.ACTIVE_MODEL})"
     )
     parser.add_argument(
         "-r", "--recursive",
@@ -75,10 +75,10 @@ if __name__ == '__main__':
     args = parser.parse_args()
     
     print(f"Processing path: {args.path}")
-    print(f"Using model: {wdv3tagger.MODELS[args.model].name}")
+    print(f"Using model: {ai_tagger.MODELS[args.model].name}")
     print(f"\n=== Running Image Tagger ===")
     
-    wdv3tagger.tag_images(
+    ai_tagger.tag_images(
         args.path,
         model=args.model,
         recursive=args.recursive,
