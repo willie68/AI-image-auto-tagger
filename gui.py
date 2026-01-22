@@ -94,7 +94,7 @@ def create_interface():
     return iface
 
 
-def launch_ui(share=False, server_name="127.0.0.1", server_port=7860):
+def launch_ui(share=False, server_name="127.0.0.1", server_port=7860, model=None):
     """
     Launch the Gradio web interface
     
@@ -102,10 +102,20 @@ def launch_ui(share=False, server_name="127.0.0.1", server_port=7860):
         share: If True, create a public shareable link
         server_name: Server hostname (default: localhost)
         server_port: Server port (default: 7860)
+        model: AI model to use (default: ACTIVE_MODEL)
     """
+    if model:
+        if model not in ai_tagger.MODELS:
+            print(f"❌ Error: Unknown model '{model}'")
+            print(f"Available models: {', '.join(ai_tagger.MODELS.keys())}")
+            return
+        ai_tagger.ACTIVE_MODEL = model
+    
     iface = create_interface()
     print("🚀 Starting AI Image Tagger Web UI")
     print(f"📍 Available at: http://{server_name}:{server_port}")
+    if model:
+        print(f"🤖 Using model: {model}")
     print("💡 Tip: Use --share flag to create a public link")
     iface.launch(
         inbrowser=True,
@@ -123,10 +133,12 @@ if __name__ == "__main__":
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
-  python gui.py                           # Launch on localhost:7860
-  python gui.py --port 7860               # Launch on custom port
-  python gui.py --share                   # Create public shareable link
-  python gui.py --host 0.0.0.0            # Listen on all interfaces
+  python gui.py                                    # Launch on localhost:7860
+  python gui.py --port 7860                       # Launch on custom port
+  python gui.py --share                           # Create public shareable link
+  python gui.py --host 0.0.0.0                    # Listen on all interfaces
+  python gui.py --model wd-convnext-v3            # Use specific model
+  python gui.py --port 7860 --model wd-v3         # Custom port + model
         """
     )
     
@@ -150,10 +162,20 @@ Examples:
         help="Create a public shareable link (requires ngrok account)"
     )
     
+    parser.add_argument(
+        "-m",
+        "--model",
+        type=str,
+        default=None,
+        choices=list(ai_tagger.MODELS.keys()),
+        help=f"AI model to use for tagging (default: {ai_tagger.ACTIVE_MODEL})"
+    )
+    
     args = parser.parse_args()
     
     launch_ui(
         share=args.share,
         server_name=args.host,
-        server_port=args.port
+        server_port=args.port,
+        model=args.model
     )
