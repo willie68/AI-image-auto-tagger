@@ -517,16 +517,20 @@ def validate_file_format(file_path: str, output_to) -> tuple:
     return (True, None, file_path)
 
 # MAIN
-def tag_images(image_folder, recursive=True, general_thresh=0.35, character_thresh=0.85, hide_rating_tags=True, character_tags_first=False, remove_separator=False, overwrite_tags=False, hierarchical_prefix= "st", output_to="Metadata"):
+def tag_images(image_folder, model=None, recursive=True, general_thresh=0.35, character_thresh=0.85, hide_rating_tags=True, character_tags_first=False, remove_separator=False, overwrite_tags=False, hierarchical_prefix="st", output_to="Metadata"):
     if not image_folder:
         return "Error: Please provide a directory.", "", ""
+    
+    # Use provided model or fall back to ACTIVE_MODEL
+    active_model = model if model else ACTIVE_MODEL
+    
     print(f"Starting processing {image_folder}")
 
     if output_to == "Text":
         os.makedirs(output_path, exist_ok=True)
     
     # Load model and tags
-    model_config = MODELS[ACTIVE_MODEL]
+    model_config = MODELS[active_model]
     model, tag_data, target_size, input_format = load_model_and_tags(model_config.repo)
 
     # Process each image in the folder
@@ -798,6 +802,12 @@ iface = gr.Interface(
     fn=tag_images,
     inputs=[
         gr.Textbox(label="Enter the path to the image directory"),
+        gr.Dropdown(
+            choices=list(MODELS.keys()),
+            value=ACTIVE_MODEL,
+            label="Select Model",
+            info="Choose the AI model to use for tagging"
+        ),
         gr.Checkbox(label="Process subdirectories", value=True),
         gr.Slider(minimum=0, maximum=1, step=0.01, value=0.35, label="General tags threshold"),
         gr.Slider(minimum=0, maximum=1, step=0.01, value=0.85, label="Character tags threshold"),
@@ -813,8 +823,8 @@ iface = gr.Interface(
         gr.Textbox(label="Processed Files"),
         gr.Textbox(label="Skipped Files")
     ],
-    title="Image Captioning and Tagging with SmilingWolf/wd-vit-tagger-v3",
-    description="This tool tags all images in the specified directory and saves to .txt files inside 'captions' directory or embeds metadata directly into image files (supported formats: JPG/JPEG (recommended), PNG, GIF, WEBP, BMP(not metadata)). Check 'Remove separator' to replace '_' with spaces in tags. Use Flag to generate a report which can be found in '.gradio' folder."
+    title="Image Tagging with Multiple AI Models",
+    description="Tag all images in a directory using various AI models (WD-v3, EVA-v3, ConvNeXt-v3, CL-Tagger, CAMIE-Tagger). Supports JPG, JPEG, PNG, GIF, WEBP, BMP, TIFF. Check 'Remove separator' to replace '_' with spaces in tags. Use Flag to generate a report."
 )
 
 if __name__ == "__main__":

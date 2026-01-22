@@ -420,7 +420,25 @@ async def tag_batch(request: TagRequest):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(
-        description="AI Image Auto Tagger REST API Server"
+        description="AI Image Auto Tagger REST API Server",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""
+Examples:
+  python server.py --port 8765
+  python server.py --port 8765 --model wd-convnext-v3
+  python server.py -p 8765 -m wd-eva-v3
+
+Available models:
+  wd-vit-v3              - WD-v3 (default, balanced)
+  wd-vit-large-v3        - WD-v3 Large (better accuracy)
+  wd-eva-v3              - WD-EVA-v3 (highest accuracy)
+  wd-swinv2-v2           - WD-SwinV2-v2 (alternative)
+  wd-convnext-v3         - WD-ConvNeXt-v3 (fastest)
+  cl-tagger              - CL-Tagger (general-purpose)
+  camie-tagger-v2        - CAMIE-Tagger-v2 (alternative)
+
+API Documentation: http://localhost:PORT/docs
+        """
     )
     parser.add_argument(
         "-p", "--port",
@@ -428,9 +446,22 @@ if __name__ == "__main__":
         default=8765,
         help="HTTP port to bind to (default: 8765)"
     )
+    parser.add_argument(
+        "-m", "--model",
+        type=str,
+        default=wdv3tagger.ACTIVE_MODEL,
+        choices=list(wdv3tagger.MODELS.keys()),
+        help=f"Model to use for tagging (default: {wdv3tagger.ACTIVE_MODEL})"
+    )
     args = parser.parse_args()
     
+    # Override the active model based on CLI argument
+    if args.model != wdv3tagger.ACTIVE_MODEL:
+        wdv3tagger.ACTIVE_MODEL = args.model
+        print(f"Model override: {args.model}")
+    
     print(f"Starting AI Image Auto Tagger API Server on port {args.port}")
+    print(f"Model: {wdv3tagger.MODELS[args.model].name}")
     print(f"Binding to 0.0.0.0:{args.port}")
     print(f"API Documentation: http://localhost:{args.port}/docs")
     
