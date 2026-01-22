@@ -86,9 +86,7 @@ def create_interface():
         description="Tag all images in a directory using various AI models (WD-v3, EVA-v3, ConvNeXt-v3, CL-Tagger, CAMIE-Tagger). Supports JPG, JPEG, PNG, GIF, WEBP, BMP, TIFF. Check 'Remove separator' to replace '_' with spaces in tags.",
         examples=[
             ["C:\\MyImages", "wd-convnext-v3", True, 0.35, 0.85, True, False, False, False, "wd", "XMP"],
-        ],
-        allow_flagging="auto",
-        flagging_dir="flagged_results"
+        ]
     )
     
     return iface
