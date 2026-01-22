@@ -42,13 +42,14 @@ MAX_WORKER_THREADS = 10
 # Model configuration
 class ModelConfig:
     """Configuration for an image tagging model"""
-    def __init__(self, name: str, repo: str, label_filename: str, subfolder: str, target_size: int, input_format: str):
+    def __init__(self, name: str, repo: str, label_filename: str, subfolder: str, target_size: int, input_format: str, model_file: str):
         self.name = name
         self.repo = repo
         self.label_filename = label_filename
         self.subfolder = subfolder
         self.target_size = target_size
         self.input_format = input_format
+        self.model_file = model_file
 
 # Available models
 MODELS = {
@@ -58,7 +59,8 @@ MODELS = {
         label_filename="selected_tags.csv",
         subfolder="",
         target_size=448,
-        input_format="NHWC"
+        input_format="NHWC",
+        model_file="model.onnx"
     ),
     "cl-tagger": ModelConfig(
         name="cella110n/cl_tagger",
@@ -66,21 +68,13 @@ MODELS = {
         label_filename="tag_mapping.json",
         subfolder="cl_tagger_1_02",
         target_size=448,
-        input_format="NCHW"
+        input_format="NCHW",
+        model_file="model.onnx"
     )
 }
 
 # Select active model - change this to switch between models
-ACTIVE_MODEL = "cl-tagger"  # Options: "wd-v3" or "cl-tagger"
-CURRENT_MODEL = MODELS[ACTIVE_MODEL]
-
-# Convenience aliases for backward compatibility
-VIT_MODEL_DSV3_REPO = CURRENT_MODEL.repo
-LABEL_FILENAME = CURRENT_MODEL.label_filename
-SUBFOLDER = CURRENT_MODEL.subfolder
-TARGET_SIZE = CURRENT_MODEL.target_size
-INPUT_FORMAT = CURRENT_MODEL.input_format
-MODEL_FILENAME = "model.onnx"
+ACTIVE_MODEL = "wd-v3"  # Options: "wd-v3" or "cl-tagger"
 
 # File extension support and MIME type mapping
 type_map = {
@@ -94,8 +88,9 @@ type_map = {
 
 # Download the model and labels
 def download_model(model_repo):
-    csv_path = huggingface_hub.hf_hub_download(model_repo, LABEL_FILENAME, subfolder=SUBFOLDER)
-    model_path = huggingface_hub.hf_hub_download(model_repo, MODEL_FILENAME, subfolder=SUBFOLDER)
+    model_config = MODELS[ACTIVE_MODEL]
+    csv_path = huggingface_hub.hf_hub_download(model_repo, model_config.label_filename, subfolder=model_config.subfolder)
+    model_path = huggingface_hub.hf_hub_download(model_repo, model_config.model_file, subfolder=model_config.subfolder)
     return csv_path, model_path
 
 # Load model and labels
@@ -235,7 +230,6 @@ def load_model_and_tags(model_repo):
     # CUDA/CPU check and reporting
     cuda_available = False
     try:
-        import torch
         if torch.cuda.is_available():
             print("\n\033[92mCUDA detected! Using GPU acceleration\033[0m")
             cuda_available = True
@@ -261,7 +255,8 @@ def load_model_and_tags(model_repo):
     print(f"  Shape: {input_info.shape}")
     print(f"  Type: {input_info.type}")
 
-    return model, tag_data, TARGET_SIZE, INPUT_FORMAT
+    model_config = MODELS[ACTIVE_MODEL]
+    return model, tag_data, model_config.target_size, model_config.input_format
 
 # Gather all tags as per user settings
 def process_predictions_with_thresholds(preds, tag_data, character_thresh, general_thresh, hide_rating_tags, character_tags_first):
@@ -305,7 +300,8 @@ def tag_images(image_folder, recursive=True, general_thresh=0.35, character_thre
         os.makedirs(output_path, exist_ok=True)
     
     # Load model and tags
-    model, tag_data, target_size, input_format = load_model_and_tags(VIT_MODEL_DSV3_REPO)
+    model_config = MODELS[ACTIVE_MODEL]
+    model, tag_data, target_size, input_format = load_model_and_tags(model_config.repo)
 
     # Process each image in the folder
     processed_files = []
@@ -591,8 +587,7 @@ iface = gr.Interface(
         gr.Checkbox(label="Remove separator", value=False),
         gr.Checkbox(label="Overwrite existing metadata tags", value=False),
         gr.Textbox(label="hierarchical prefix for XMP tags (e.g., 'st')", value="st"),
-        gr.Radio(choices=["Text", "Metadata", "XMP"], value="XMP", label="Output to")
-        
+        gr.Radio(choices=["Text", "Metadata", "XMP"], value="XMP", label="Output to")        
     ],
     outputs=[
         gr.Textbox(label="Status"),
