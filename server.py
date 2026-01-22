@@ -51,44 +51,21 @@ def categorize_and_sort_tags(tags: list[str], tag_data) -> dict[str, list[str]]:
     
     return categorized
 
-# Models loaded on startup
-model_cache: dict[str, Any] = {
-    "wd_model": None,
-    "wd_tag_data": None,
-    "wd_target_size": None,
-    "input_format": "NHWC",
-    "model_name": None
-}
-
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Lifespan event handler - loads models on startup and cleans up on shutdown"""
+    """Lifespan event handler - minimal startup (models loaded on-demand)"""
     # Startup
-    print("Loading AI models...")
-    
-    # Load active model (configured in ai_tagger.ACTIVE_MODEL)
-    model_name = ai_tagger.ACTIVE_MODEL
-    model_config = ai_tagger.MODELS[model_name]
-    print(f"  Loading {model_config.name}...")
-    try:
-        model, tag_data, target_size, input_format = ai_tagger.load_model_and_tags(model_config.repo)
-        model_cache["wd_model"] = model
-        model_cache["wd_tag_data"] = tag_data
-        model_cache["wd_target_size"] = target_size
-        model_cache["input_format"] = input_format
-        model_cache["model_name"] = model_config.name
-        print(f"  [OK] {model_config.name} loaded")
-    except Exception as e:
-        print(f"  [FAIL] Failed to load {model_config.name}: {e}")
-        import traceback
-        traceback.print_exc()
-    
-    print("Model loading complete")
+    print("🚀 AI Image Auto Tagger API Server starting...")
+    print(f"📦 Model cache capacity: {ai_tagger.MAX_CACHED_MODELS} models")
+    print(f"📋 Available models: {', '.join(ai_tagger.MODELS.keys())}")
+    print("💡 Models will be loaded on-demand when first requested")
     
     yield
     
-    # Shutdown (cleanup if needed)
-    print("Shutting down AI Image Auto Tagger API")
+    # Shutdown (cleanup cached models)
+    print("\n🛑 Shutting down AI Image Auto Tagger API")
+    ai_tagger.model_cache.clear()
+    print("✅ Model cache cleared")
 
 app = FastAPI(
     title="AI Image Auto Tagger API",
@@ -100,6 +77,7 @@ app = FastAPI(
 # Request model with defaults from command.py
 class TagRequest(BaseModel):
     image_path: str = Field(..., description="Absolute path to the image file")
+    model: Optional[str] = Field(None, description="Model ID to use (e.g., 'wd-convnext-v3', 'wd-eva-v3'). If not specified, uses server default.")
     general_thresh: float = Field(0.35, description="General tag threshold (WD model)", ge=0.0, le=1.0)
     character_thresh: float = Field(0.85, description="Character tag threshold (WD model)", ge=0.0, le=1.0)
     hide_rating_tags: bool = Field(False, description="Hide rating tags (WD model)")
@@ -119,22 +97,22 @@ class TagResponse(BaseModel):
 @app.get("/")
 async def root():
     """Health check endpoint"""
+    cache_stats = ai_tagger.model_cache.get_stats()
     return {
         "status": "running",
         "service": "AI Image Auto Tagger API",
-        "version": "2.0.0",
-        "models": {
-            "wd-vit-tagger-v3": model_cache["wd_model"] is not None
-        }
+        "version": "2.1.0",
+        "model_cache": cache_stats,
+        "available_models": list(ai_tagger.MODELS.keys())
     }
 
 @app.post("/tag", response_model=TagResponse)
 async def tag_image(request: TagRequest):
     """
-    Tag a single image using WD-v3 model and optionally save to XMP sidecar
+    Tag a single image using specified AI model and optionally save to XMP sidecar
     
     Args:
-        request: TagRequest with image path and tagging parameters
+        request: TagRequest with image path, model selection and tagging parameters
         
     Returns:
         TagResponse with processing status and detected tags
@@ -200,14 +178,27 @@ async def tag_image(request: TagRequest):
                 # If reading fails, fall back to processing the image
                 print(f"Warning: Could not read existing XMP: {e}")
     
+    # Determine which model to use
+    model_id = request.model if request.model else ai_tagger.ACTIVE_MODEL
+    
+    # Validate model ID
+    if model_id not in ai_tagger.MODELS:
+        raise HTTPException(
+            status_code=400, 
+            detail=f"Unknown model '{model_id}'. Available models: {', '.join(ai_tagger.MODELS.keys())}"
+        )
+    
     try:
+        # Get model from cache (will load if not cached)
+        model_instance, tag_data, target_size, input_format = ai_tagger.model_cache.get(model_id)
+        
         # Extract tags using the centralized method
         tags_hierarchical = ai_tagger.extract_tags_from_image(
             request.image_path,
-            model_cache["wd_model"],
-            model_cache["wd_tag_data"],
-            model_cache["wd_target_size"],
-            model_cache["input_format"],
+            model_instance,
+            tag_data,
+            target_size,
+            input_format,
             general_thresh=request.general_thresh,
             character_thresh=request.character_thresh,
             hide_rating_tags=request.hide_rating_tags,
@@ -236,8 +227,8 @@ async def tag_image(request: TagRequest):
         
         return TagResponse(
             status="success",
-            message=f"Successfully tagged image with {len(final_tags)} tags",
-            model=model_cache["model_name"] or "wd-vit-tagger-v3",
+            message=f"Successfully tagged image with {len(final_tags)} tags using {model_id}",
+            model=ai_tagger.MODELS[model_id].name,
             tags=final_tags,
             tags_hierarchical=tags_hierarchical
         )
@@ -250,6 +241,7 @@ async def tag_image(request: TagRequest):
 @app.post("/tag-upload", response_model=TagResponse)
 async def tag_upload(
     file: UploadFile = File(..., description="Image file to tag"),
+    model: Optional[str] = Form(None, description="Model ID to use (e.g., 'wd-convnext-v3')"),
     general_thresh: float = Form(0.35, ge=0.0, le=1.0),
     character_thresh: float = Form(0.85, ge=0.0, le=1.0),
     hide_rating_tags: bool = Form(False),
@@ -263,6 +255,7 @@ async def tag_upload(
     
     Args:
         file: Image file to upload and tag
+        model: Model ID to use (optional, defaults to server default)
         general_thresh: General tag threshold (default: 0.35)
         character_thresh: Character tag threshold (default: 0.85)
         hide_rating_tags: Hide rating tags (default: False)
@@ -274,9 +267,15 @@ async def tag_upload(
     Returns:
         TagResponse with processing status and detected tags
     """
-    # Check if WD model is loaded
-    if model_cache["wd_model"] is None:
-        raise HTTPException(status_code=503, detail="WD-v3 model not loaded")
+    # Determine which model to use
+    model_id = model if model else ai_tagger.ACTIVE_MODEL
+    
+    # Validate model ID
+    if model_id not in ai_tagger.MODELS:
+        raise HTTPException(
+            status_code=400, 
+            detail=f"Unknown model '{model_id}'. Available models: {', '.join(ai_tagger.MODELS.keys())}"
+        )
     
     # Validate file
     if not file.filename:
@@ -303,7 +302,7 @@ async def tag_upload(
             return TagResponse(
                 status="skipped",
                 message=f"File size too small ({len(content)} bytes)",
-                model=model_cache["model_name"] or "wd-vit-tagger-v3",
+                model=ai_tagger.MODELS[model_id].name,
                 tags=[],
                 tags_hierarchical={"general": [], "character": [], "rating": []}
             )
@@ -311,13 +310,16 @@ async def tag_upload(
         with open(temp_path, "wb") as f:
             f.write(content)
         
+        # Get model from cache (will load if not cached)
+        model_instance, tag_data, target_size, input_format = ai_tagger.model_cache.get(model_id)
+        
         # Extract tags using the centralized method
         tags_hierarchical = ai_tagger.extract_tags_from_image(
             temp_path,
-            model_cache["wd_model"],
-            model_cache["wd_tag_data"],
-            model_cache["wd_target_size"],
-            model_cache["input_format"],
+            model_instance,
+            tag_data,
+            target_size,
+            input_format,
             general_thresh=general_thresh,
             character_thresh=character_thresh,
             hide_rating_tags=hide_rating_tags,
@@ -346,8 +348,8 @@ async def tag_upload(
         
         return TagResponse(
             status="success",
-            message=f"Successfully tagged image with {len(final_tags)} tags",
-            model=model_cache["model_name"] or "wd-vit-tagger-v3",
+            message=f"Successfully tagged image with {len(final_tags)} tags using {model_id}",
+            model=ai_tagger.MODELS[model_id].name,
             tags=final_tags,
             tags_hierarchical=tags_hierarchical
         )
@@ -387,10 +389,21 @@ async def tag_batch(request: TagRequest):
     # Determine output mode
     output_to = "XMP" if request.save_xmp else "Metadata"
     
+    # Determine which model to use
+    model_id = request.model if request.model else ai_tagger.ACTIVE_MODEL
+    
+    # Validate model ID
+    if model_id not in ai_tagger.MODELS:
+        raise HTTPException(
+            status_code=400, 
+            detail=f"Unknown model '{model_id}'. Available models: {', '.join(ai_tagger.MODELS.keys())}"
+        )
+    
     try:
         # Call the existing tag_images function with recursive=True
         _, processed, skipped = ai_tagger.tag_images(
             image_folder=request.image_path,
+            model=model_id,
             recursive=True,
             general_thresh=request.general_thresh,
             character_thresh=request.character_thresh,
@@ -409,8 +422,8 @@ async def tag_batch(request: TagRequest):
         
         return TagResponse(
             status="success",
-            message=f"Batch processing complete: {processed_count} processed, {skipped_count} skipped",
-            model=model_cache["model_name"] or "wd-vit-tagger-v3",
+            message=f"Batch processing complete: {processed_count} processed, {skipped_count} skipped with {model_id}",
+            model=ai_tagger.MODELS[model_id].name,
             tags=[],  # Batch mode doesn't return individual tags
             tags_hierarchical={"general": [], "character": [], "rating": []}
         )

@@ -13,7 +13,9 @@ import concurrent.futures
 import huggingface_hub
 from exiftool import ExifToolHelper
 from xmphandler import XMPHandler
-from typing import Iterator
+from typing import Iterator, Dict, Tuple, Any
+from collections import OrderedDict
+from datetime import datetime
 
 # Allow loading of truncated images (fixes "image file is truncated" errors)
 ImageFile.LOAD_TRUNCATED_IMAGES = True
@@ -37,6 +39,136 @@ MIN_FILE_SIZE_BYTES = 1024  # 1 KB
 
 # Maximum number of parallel worker threads for image processing
 MAX_WORKER_THREADS = 10
+
+# Maximum number of models to keep in memory simultaneously
+MAX_CACHED_MODELS = 3  # Adjust based on available VRAM (8GB: 2-3, 16GB: 4-8)
+
+
+class ModelCache:
+    """
+    Thread-safe LRU cache for AI models with automatic eviction.
+    Keeps models in memory and evicts least recently used when capacity is reached.
+    """
+    
+    def __init__(self, max_models: int = MAX_CACHED_MODELS):
+        self.max_models = max_models
+        self.cache: OrderedDict[str, Tuple[Any, Any, int, str]] = OrderedDict()
+        self.lock = threading.Lock()
+        self.access_times: Dict[str, datetime] = {}
+        
+    def get(self, model_id: str) -> Tuple[Any, Any, int, str]:
+        """
+        Get model from cache or load it if not present.
+        Returns: (model, tag_data, target_size, input_format)
+        """
+        with self.lock:
+            # Check if model is already cached
+            if model_id in self.cache:
+                # Move to end (most recently used)
+                self.cache.move_to_end(model_id)
+                self.access_times[model_id] = datetime.now()
+                print(f"📦 Using cached model: {model_id}")
+                return self.cache[model_id]
+            
+            # Model not in cache - need to load it
+            print(f"⏳ Loading model: {model_id}")
+            
+            # Check if we need to evict
+            if len(self.cache) >= self.max_models:
+                # Evict least recently used (first item)
+                evicted_id = next(iter(self.cache))
+                evicted_data = self.cache.pop(evicted_id)
+                del self.access_times[evicted_id]
+                print(f"🗑️  Evicted model from cache: {evicted_id}")
+                
+                # Try to free memory
+                del evicted_data
+                if torch.cuda.is_available():
+                    torch.cuda.empty_cache()
+            
+            # Load the model
+            model_data = self._load_model(model_id)
+            
+            # Add to cache
+            self.cache[model_id] = model_data
+            self.access_times[model_id] = datetime.now()
+            
+            print(f"✅ Model loaded and cached: {model_id}")
+            print(f"📊 Cache status: {len(self.cache)}/{self.max_models} models")
+            
+            return model_data
+    
+    def _load_model(self, model_id: str) -> Tuple[Any, Any, int, str]:
+        """Load model from disk/HuggingFace"""
+        if model_id not in MODELS:
+            raise ValueError(f"Unknown model: {model_id}")
+        
+        model_config = MODELS[model_id]
+        
+        # Download model file
+        model_path = huggingface_hub.hf_hub_download(
+            model_config.repo, 
+            model_config.model_file, 
+            subfolder=model_config.subfolder
+        )
+        
+        # Load tag data if available
+        tag_data = None
+        if model_config.label_filename:
+            csv_path = huggingface_hub.hf_hub_download(
+                model_config.repo, 
+                model_config.label_filename, 
+                subfolder=model_config.subfolder
+            )
+            
+            if csv_path.lower().endswith('.json'):
+                tag_data = load_tags_from_json(csv_path)
+            else:
+                tag_data = load_tags_from_csv(csv_path)
+        
+        # Check CUDA availability
+        cuda_available = False
+        try:
+            if torch.cuda.is_available():
+                cuda_available = True
+        except ImportError:
+            pass
+        
+        # Create ONNX session
+        sess_options = rt.SessionOptions()
+        sess_options.log_severity_level = 2
+        providers = ['CUDAExecutionProvider', 'CPUExecutionProvider'] if cuda_available else ['CPUExecutionProvider']
+        
+        model = rt.InferenceSession(
+            model_path,
+            providers=providers,
+            sess_options=sess_options
+        )
+        
+        return (model, tag_data, model_config.target_size, model_config.input_format)
+    
+    def clear(self):
+        """Clear all cached models"""
+        with self.lock:
+            self.cache.clear()
+            self.access_times.clear()
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+            print("🧹 Model cache cleared")
+    
+    def get_stats(self) -> Dict[str, Any]:
+        """Get cache statistics"""
+        with self.lock:
+            return {
+                "cached_models": list(self.cache.keys()),
+                "cache_size": len(self.cache),
+                "max_size": self.max_models,
+                "access_times": {k: v.isoformat() for k, v in self.access_times.items()}
+            }
+
+
+# Global model cache instance
+model_cache = ModelCache(max_models=MAX_CACHED_MODELS)
 
 # Model configuration
 class ModelConfig:
@@ -523,14 +655,19 @@ def tag_images(image_folder, model=None, recursive=True, general_thresh=0.35, ch
     # Use provided model or fall back to ACTIVE_MODEL
     active_model = model if model else ACTIVE_MODEL
     
+    if active_model not in MODELS:
+        error_message = f"Error: Unknown model '{active_model}'. Available models: {', '.join(MODELS.keys())}"
+        print(error_message)
+        return error_message, "", ""
+    
     print(f"Starting processing {image_folder}")
+    print(f"Using model: {active_model}")
 
     if output_to == "Text":
         os.makedirs(output_path, exist_ok=True)
     
-    # Load model and tags
-    model_config = MODELS[active_model]
-    model, tag_data, target_size, input_format = load_model_and_tags(model_config.repo)
+    # Get model from cache (will load if not cached)
+    model_instance, tag_data, target_size, input_format = model_cache.get(active_model)
 
     # Process each image in the folder
     processed_files = []
@@ -726,7 +863,7 @@ def tag_images(image_folder, model=None, recursive=True, general_thresh=0.35, ch
                 # Extract tags using the new method
                 tags_hierarchical = extract_tags_from_image(
                     image_path=image_path,
-                    model=model,
+                    model=model_instance,
                     tag_data=tag_data,
                     target_size=target_size,
                     input_format=input_format,
