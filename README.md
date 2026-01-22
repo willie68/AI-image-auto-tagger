@@ -54,12 +54,24 @@ All WD-v3 models support:
 
 ### Switching Models
 
-Edit [wdv3tagger.py](wdv3tagger.py) line ~134:
-```python
-ACTIVE_MODEL = "wd-convnext-v3"  # Change to desired model ID
+You can select different models for each entry point:
+
+**Server:**
+```bash
+python server.py --port 8765 --model wd-convnext-v3
 ```
 
-Available options: `wd-convnext-v3`, `wd-swinv2-v2`, `wd-vit-v3`, `wd-vit-large-v3`, `wd-eva-v3`, `cl-tagger`, `camie-tagger-v2`
+**CLI:**
+```bash
+python command.py -p "C:\Images" --model wd-eva-v3
+```
+
+**GUI:**
+```bash
+python gui.py --model wd-vit-v3
+```
+
+See [Model Selection Guide](docs/MODELS.md) for detailed comparison and recommendations.
 
 ## Installation
 
@@ -165,7 +177,7 @@ curl -X POST "http://localhost:8765/tag-batch" \
 
 **API Documentation:** Visit `http://localhost:8765/docs` for interactive Swagger UI
 
-**Upload Endpoint Documentation:** See [API_UPLOAD_DOCUMENTATION.md](API_UPLOAD_DOCUMENTATION.md) for detailed upload examples and usage
+**Detailed API Reference:** See [API Documentation](docs/API_DOCUMENTATION.md) for complete endpoint descriptions and examples
 
 ### Command Line (Batch Processing)
 
@@ -236,10 +248,9 @@ print(response.json()["tags"])
 ```
 
 For more upload examples, see:
-- [API_UPLOAD_DOCUMENTATION.md](API_UPLOAD_DOCUMENTATION.md) - Complete API reference
+- [API Documentation](docs/API_DOCUMENTATION.md) - Complete API reference with all endpoints
 - [curl_examples.sh](curl_examples.sh) - Shell/cURL examples
 - [powershell_examples.ps1](powershell_examples.ps1) - PowerShell examples
-- [UPLOAD_QUICK_START.txt](UPLOAD_QUICK_START.txt) - Quick start guide
 
 ### MCSPhotoIndex Integration
 
@@ -285,6 +296,14 @@ wd|tag1, wd|tag2, rm|tag3, rm|tag4
 
 GPU acceleration requires CUDA-compatible NVIDIA GPU. CPU fallback is automatic.
 
+## Documentation
+
+- **[API Documentation](docs/API_DOCUMENTATION.md)** - Complete REST API reference
+- **[Model Selection Guide](docs/MODELS.md)** - Model comparison and selection
+- **[Postman Collection](Postman_Collection.json)** - Import for easy API testing
+- **[cURL Examples](curl_examples.sh)** - Shell/Bash examples
+- **[PowerShell Examples](powershell_examples.ps1)** - Windows PowerShell examples
+
 ## Troubleshooting
 
 ### CUDA out of memory
@@ -297,8 +316,11 @@ python server.py
 ### ExifTool not found
 Install ExifTool from https://exiftool.org and add to PATH, or run as admin.
 
-### CUDA not availble
-Ensure compatible NVIDIA GPU and correct PyTorch version with CUDA support. For Cuda 13, see https://onnxruntime.ai/docs/install/#nightly-for-cuda-13x
+### CUDA not available
+Ensure compatible NVIDIA GPU and correct PyTorch version with CUDA support. For CUDA 13, see https://onnxruntime.ai/docs/install/#nightly-for-cuda-13x
+
+### Model selection
+See [Model Selection Guide](docs/MODELS.md) for detailed model comparison and recommendations.
 
 ## Disclaimer
 
