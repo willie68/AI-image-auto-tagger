@@ -3,12 +3,12 @@ pillow>=11.1.0
 numpy>=2.2.4
 
 # AI/ML
-onnxruntime>=1.21.0
+#onnxruntime>=1.21.0
 torch>=2.0.0
 huggingface-hub>=0.29.3
 
 # Optional GPU support (uncomment if needed)
-# onnxruntime-gpu>=1.21.0
+onnxruntime-gpu>=1.21.0
 
 # Data Processing
 pandas>=2.2.3

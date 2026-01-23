@@ -2,39 +2,251 @@
 
 ![ScreenCap.png](ScreenCap.png)
 
+Advanced AI-powered image tagger with GPU acceleration. Successor to WD14 tagger, using state-of-the-art Waifusion Diffusion (WD) models. Features REST API, batch processing, and intelligent model caching.
 
-The successor of WD14 tagger and an alternative to DeepDanbooru - now  with a metadata saving feature for NSFW-oriented gallery tagging  (optimized for digiKam). Currently using wd-vit-tagger-v3 model by  SmilingWolf which is newer than WD14 and latest DeepDanbooru. Using CUDA and ONNX library over Gradio WEBUI. Tested on Windows.
+## 🚀 Quick Start
 
-## Features
+```bash
+# 1. Installation (5 minutes)
+python -m venv venv
+venv\Scripts\activate  # Windows
+pip install -r requirements.txt
+
+# 2. Verify Installation
+python verify_installation.py
+
+# 3. Start API Server
+python server.py --port 8765
+
+# 4. Open API Docs
+# Visit: http://localhost:8765/docs
+```
+
+## 📊 Features
 
 ### Tagging Models
-- **WD-v3 (Waifusion Diffusion v3)**: Categorized tagging (General, Character, Rating) by SmilingWolf
-- **WD-v3 Large**: Enhanced model with larger capacity for improved accuracy
-- **WD-EVA-v3**: Vision Transformer based model (EVA02) for high-quality tagging
-- **WD-swinv2-v3**: Swin Transformer v2 based model
-- **WD-ConvNeXt-v3**: Convolutional Neural Network based model (faster inference)
-- **CAMIE-Tagger-v2**: Alternative tagging model
+- **WD-v3**: Balanced performance (fast & accurate)
+- **WD-v3 Large**: Enhanced accuracy
+- **WD-EVA-v3**: Highest quality (vision transformer)
+- **WD-swinv2-v3**: Alternative architecture
+- **WD-ConvNeXt-v3**: Fastest inference
+- **CAMIE-Tagger-v2**: Complementary model
 
-### Output & Format
-- **Multiple output modes**: XMP sidecars, image metadata (IPTC/XMP:Subject), or plain text files
-- **Hierarchical tagging**: Prefixes for different models (e.g. `wd|tag`, `rm|tag`)
-- **Batch processing**: Recursive directory scanning with optional overwriting
-- **Supported formats**: JPG, PNG, GIF, BMP, WebP, TIFF
+### Core Capabilities
+- **🎯 Multi-Model Support**: Load multiple models with LRU caching
+- **🔌 REST API**: FastAPI endpoints for `/tag`, `/tag-batch`, `/tag-upload`
+- **💾 Multiple Output Formats**: Metadata (IPTC/XMP), XMP sidecars, text files
+- **⚡ GPU Acceleration**: ONNX Runtime with CUDAExecutionProvider
+- **🏷️ Flexible Configuration**: Custom thresholds, tag filtering, hierarchical prefixes
+- **🔄 Batch Processing**: Recursive directory scanning with intelligent caching
 
-### User Features
-- **🚀 Multi-Model Support**: Load multiple models simultaneously with intelligent caching
-  - **On-demand loading**: Models loaded only when requested
-  - **LRU cache**: Keep up to 3 models in memory (configurable)
-  - **Per-request selection**: Choose different models for each API call
-  - **Automatic eviction**: Least recently used model removed when cache is full
-- **REST API Server**: FastAPI endpoints for integration with MCSPhotoIndex and other systems
-  - `/tag` - Tag single image from file path (JSON) with optional model parameter
-  - `/tag-batch` - Batch process directory (JSON) with optional model parameter
-  - `/tag-upload` - Upload and tag image with multipart form data + model selection
-  - `/` - Health check with cache statistics and available models
-- **Flexible thresholds**: Configurable confidence thresholds for tag detection
-- **Tag filtering**: Hide rating tags, customize tag order, remove underscores
-- **Metadata preservation**: Optional merging with existing tags
+## ⚡ Hardware Acceleration
+
+Eva/WD Tagging Models use ONNX Runtime with GPU acceleration via CUDAExecutionProvider when available.
+
+**Performance:**
+- **GPU Enabled**: ~2-5 seconds per image
+- **CPU Only**: ~15-20 seconds per image (4-6x slower)
+
+Installation: See [DEVELOPMENT.md](DEVELOPMENT.md#troubleshooting) for GPU setup.
+
+## 📥 Installation
+
+### Requirements
+- Python 3.10+ (3.13 recommended)
+- NVIDIA GPU with CUDA 13.1 (optional but recommended)
+- 8GB+ RAM (16GB+ for multiple models)
+
+### Setup
+
+```bash
+# 1. Create virtual environment
+python -m venv venv
+source venv/bin/activate  # Linux/Mac
+venv\Scripts\activate  # Windows
+
+# 2. Install dependencies
+pip install -r requirements.txt
+
+# 3. For GPU support (optional)
+pip install onnxruntime-gpu>=1.23.0
+# Requires: NVIDIA GPU + CUDA 13.1 + NVIDIA Drivers
+```
+
+### Verify Installation
+
+```bash
+python verify_installation.py
+```
+
+Expected output: `✅ ALL TESTS PASSED - System is ready for production!`
+
+## 🔌 API Usage
+
+### Start Server
+```bash
+python server.py --port 8765 --workers 4
+```
+
+### Tag Image (GPU)
+```bash
+curl -X POST http://localhost:8765/tag \
+  -H "Content-Type: application/json" \
+  -d '{
+    "image_path": "/path/to/image.jpg",
+    "model": "wd-eva-v3",
+    "general_thresh": 0.35,
+    "character_thresh": 0.85
+  }'
+```
+
+### Swagger UI
+Open http://localhost:8765/docs for interactive API documentation
+
+## 🎛️ Configuration
+
+### Environment Variables
+```bash
+# Model cache size (number of models to keep in memory)
+MAX_CACHED_MODELS=3
+
+# Max worker threads for parallel processing
+MAX_WORKER_THREADS=10
+
+# Min file size to process (in bytes)
+MIN_FILE_SIZE_BYTES=1024
+```
+
+### Default Thresholds
+- **General Tags**: 0.35 (35% confidence)
+- **Character Tags**: 0.85 (85% confidence)
+- **Hide Rating Tags**: Yes
+- **Remove Separator**: No (keep underscores)
+
+## 📋 Models Performance
+
+| Model | Speed | Accuracy | Memory | Quality |
+|-------|-------|----------|--------|---------|
+| wd-convnext-v3 | ⭐⭐⭐⭐⭐ | ⭐⭐⭐⭐ | Low | High |
+| wd-vit-v3 | ⭐⭐⭐⭐ | ⭐⭐⭐⭐ | Medium | High |
+| wd-vit-large-v3 | ⭐⭐⭐ | ⭐⭐⭐⭐⭐ | Medium | Highest |
+| wd-eva-v3 | ⭐⭐⭐ | ⭐⭐⭐⭐⭐ | High | **Highest** |
+| wd-swinv2-v3 | ⭐⭐⭐ | ⭐⭐⭐⭐ | Medium | High |
+| camie-tagger-v2 | ⭐⭐⭐⭐ | ⭐⭐⭐ | Low | Medium |
+
+## 🐛 Troubleshooting
+
+### GPU Not Detected
+```bash
+# Check ONNX Runtime providers
+python test_cpu_config.py
+
+# Expected: CUDAExecutionProvider available
+```
+
+If not available:
+1. Install CUDA 13.1 from NVIDIA
+2. Install NVIDIA drivers
+3. Reinstall: `pip install --force-reinstall onnxruntime-gpu`
+
+### ImportError: Could not import module 'pipeline'
+```bash
+pip install --upgrade transformers
+pip uninstall torchvision  # May conflict with Python 3.13
+```
+
+### Server won't start
+```bash
+# Check if port is in use
+netstat -ano | findstr :8765
+
+# Try different port
+python server.py --port 9000
+```
+
+For detailed troubleshooting, see [DEVELOPMENT.md](DEVELOPMENT.md#troubleshooting)
+
+## 🔄 Output Modes
+
+### 1. Metadata (Default)
+Saves tags to image IPTC and XMP metadata
+
+```bash
+python server.py --output-to Metadata
+```
+
+### 2. Text Files
+Saves tags to separate `.txt` files
+
+```bash
+python server.py --output-to Text
+```
+
+### 3. XMP Sidecars
+Creates `.xmp` sidecar files with hierarchical tags
+
+```bash
+python server.py --output-to XMP --hierarchical-prefix wd
+```
+
+## 📝 Output Examples
+
+### JSON Response (API)
+```json
+{
+  "status": "success",
+  "model": "wd-eva-v3",
+  "tags": ["1girl", "blue_hair", "sitting", ...],
+  "tags_hierarchical": {
+    "general": ["blue_hair", "sitting", ...],
+    "character": ["1girl", ...],
+    "rating": ["safe"]
+  }
+}
+```
+
+### Metadata Tags
+```
+IPTC:Keywords = [blue_hair, sitting, 1girl, safe, ...]
+XMP:Subject = [blue_hair, sitting, 1girl, safe, ...]
+```
+
+## 🔧 Advanced Usage
+
+### Batch Processing
+```bash
+python command.py \
+  --input_folder /path/to/images \
+  --recursive \
+  --model wd-eva-v3 \
+  --general_thresh 0.3 \
+  --output_to Metadata
+```
+
+### With Existing Tags (No Overwrite)
+```bash
+python command.py \
+  --input_folder /path/to/images \
+  --overwrite_tags false
+```
+
+## 📚 Documentation
+
+- **This README**: Installation, quick start, basic usage
+- **[DEVELOPMENT.md](DEVELOPMENT.md)**: Architecture, implementation details, history
+
+## 📄 License
+
+See [LICENSE](LICENSE) file
+
+## 🙏 Acknowledgments
+
+- **SmilingWolf** for WD Tagging Models
+- **HuggingFace** for Transformers
+- **Microsoft** for ONNX Runtime
+- **FastAPI** for REST framework
+
+See [GPU_CONFIGURATION.md](GPU_CONFIGURATION.md) for detailed setup and troubleshooting.
 
 ## Models
 
@@ -127,6 +339,14 @@ See [Model Selection Guide](docs/MODELS.md) for detailed comparison and recommen
 
 5. **Optional: Optimize PyTorch for your system**
    Visit https://pytorch.org/get-started/locally/ for GPU-accelerated versions
+
+6. **Some special install requirements**
+
+   ```shell
+   pip install transformers[torch] sentencepiece optimum[onnxruntime-gpu]
+   ```
+
+   
 
 ## Usage
 

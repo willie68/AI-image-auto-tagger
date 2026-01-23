@@ -92,6 +92,7 @@ class TagResponse(BaseModel):
     tags: list[str] = Field(default_factory=list, description="List of detected tags")
     tags_hierarchical: dict[str, list[str]] = Field(default_factory=dict, description="Tags grouped and sorted by category (general, character, rating)")
 
+
 @app.get("/")
 async def root():
     """Health check endpoint"""
@@ -240,6 +241,7 @@ async def tag_image(request: TagRequest):
         import traceback
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=f"Processing error: {str(e)}")
+
 
 @app.post("/tag-upload", response_model=TagResponse)
 async def tag_upload(
