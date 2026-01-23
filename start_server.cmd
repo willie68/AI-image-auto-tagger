@@ -8,7 +8,7 @@ echo Example: start_server.cmd --port 8765 --workers 4 --model wd-convnext-v3
 echo.
 
 echo Activating virtual environment...
-call .venv\Scripts\activate.bat
+call venv\Scripts\activate.bat
 
 if errorlevel 1 (
     echo ERROR: Failed to activate virtual environment

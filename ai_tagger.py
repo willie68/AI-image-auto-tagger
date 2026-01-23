@@ -229,15 +229,6 @@ MODELS = {
         input_format="NHWC",
         model_file="model.onnx"
     ),
-    "cl-tagger": ModelConfig(
-        name="cella110n/cl_tagger",
-        repo="cella110n/cl_tagger",
-        label_filename="tag_mapping.json",
-        subfolder="cl_tagger_1_01",
-        target_size=448,
-        input_format="NCHW",
-        model_file="model.onnx"
-    ),
     "camie-tagger-v2": ModelConfig(
         name="Camais03/camie-tagger-v2",   
         repo="Camais03/camie-tagger-v2",
@@ -250,7 +241,7 @@ MODELS = {
 }
 
 # Select active model - change this to switch between models
-ACTIVE_MODEL = "wd-convnext-v3" # Options "wd-convnext-v3", "wd-swinv2-v3", "wd-vit-large-v3", "wd-vit-v3", "wd-vit-large-v3", "wd-eva-v3", "cl-tagger", or "camie-tagger-v2"
+ACTIVE_MODEL = "wd-convnext-v3" # Options: "wd-vit-v3", "wd-vit-large-v3", "wd-eva-v3", "wd-swinv2-v3", "wd-convnext-v3", "camie-tagger-v2"
 
 # File extension support and MIME type mapping
 type_map = {
@@ -263,8 +254,8 @@ type_map = {
 }
 
 # Download the model and labels
-def download_model(model_repo):
-    model_config = MODELS[ACTIVE_MODEL]
+def download_model(model_repo, model_id):
+    model_config = MODELS[model_id]
     csv_path = huggingface_hub.hf_hub_download(model_repo, model_config.label_filename, subfolder=model_config.subfolder)
     model_path = huggingface_hub.hf_hub_download(model_repo, model_config.model_file, subfolder=model_config.subfolder)
     return csv_path, model_path

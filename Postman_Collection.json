@@ -44,7 +44,7 @@
           "port": "8765",
           "path": ["tag"]
         },
-        "description": "Tag an image using a local file path. Optional: specify model parameter (wd-vit-v3, wd-vit-large-v3, wd-eva-v3, wd-swinv2-v3, wd-convnext-v3, cl-tagger, camie-tagger-v2)"
+        "description": "Tag an image using a local file path. Optional: specify model parameter (wd-vit-v3, wd-vit-large-v3, wd-eva-v3, wd-swinv2-v3, wd-convnext-v3, camie-tagger-v2)"
       },
       "response": []
     },
@@ -66,7 +66,7 @@
               "key": "model",
               "value": "wd-convnext-v3",
               "type": "text",
-              "description": "Model ID (optional): wd-vit-v3, wd-vit-large-v3, wd-eva-v3, wd-swinv2-v3, wd-convnext-v3, cl-tagger, camie-tagger-v2"
+              "description": "Model ID (optional): wd-vit-v3, wd-vit-large-v3, wd-eva-v3, wd-swinv2-v3, wd-convnext-v3, camie-tagger-v2"
             },
             {
               "key": "general_thresh",

@@ -13,7 +13,6 @@ The successor of WD14 tagger and an alternative to DeepDanbooru - now  with a me
 - **WD-EVA-v3**: Vision Transformer based model (EVA02) for high-quality tagging
 - **WD-swinv2-v3**: Swin Transformer v2 based model
 - **WD-ConvNeXt-v3**: Convolutional Neural Network based model (faster inference)
-- **CL-Tagger**: Community-driven general-purpose tagger
 - **CAMIE-Tagger-v2**: Alternative tagging model
 
 ### Output & Format
@@ -48,7 +47,6 @@ The successor of WD14 tagger and an alternative to DeepDanbooru - now  with a me
 | **WD-EVA-v3** | `wd-eva-v3` | Highest | Slower | High | Maximum quality |
 | **WD-swinv2-v3** | `wd-swinv2-v3` | Medium | Medium | Medium | Alternative approach |
 | **WD-ConvNeXt-v3** | `wd-convnext-v3` | High | Fastest | Low | Speed-optimized |
-| **CL-Tagger** | `cl-tagger` | Medium | Fast | Low | General-purpose |
 | **CAMIE-Tagger-v2** | `camie-tagger-v2` | Medium | Fast | Low | Alternative model |
 
 ### WD-v3 Model Family (SmilingWolf)

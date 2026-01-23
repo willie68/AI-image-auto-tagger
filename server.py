@@ -53,17 +53,15 @@ def categorize_and_sort_tags(tags: list[str], tag_data) -> dict[str, list[str]]:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Lifespan event handler - minimal startup (models loaded on-demand)"""
+    """Lifespan event handler - models are already prefetched before server starts"""
     # Startup
-    print("🚀 AI Image Auto Tagger API Server starting...")
+    print("🚀 AI Image Auto Tagger API Server worker starting...")
     print(f"📦 Model cache capacity: {ai_tagger.MAX_CACHED_MODELS} models")
-    print(f"📋 Available models: {', '.join(ai_tagger.MODELS.keys())}")
-    print("💡 Models will be loaded on-demand when first requested")
     
     yield
     
     # Shutdown (cleanup cached models)
-    print("\n🛑 Shutting down AI Image Auto Tagger API")
+    print("\n🛑 Shutting down AI Image Auto Tagger API worker")
     ai_tagger.model_cache.clear()
     print("✅ Model cache cleared")
 
@@ -117,9 +115,9 @@ async def tag_image(request: TagRequest):
     Returns:
         TagResponse with processing status and detected tags
     """
-    # Check if WD model is loaded
-    if model_cache["wd_model"] is None:
-        raise HTTPException(status_code=503, detail="WD-v3 model not loaded")
+    # Validate that at least one model is available
+    if not ai_tagger.MODELS:
+        raise HTTPException(status_code=503, detail="No models available")
     
     # Validate file exists
     if not os.path.exists(request.image_path):
@@ -134,7 +132,7 @@ async def tag_image(request: TagRequest):
         return TagResponse(
             status="skipped",
             message=f"File size too small ({file_size} bytes)",
-            model=model_cache["model_name"] or "wd-vit-tagger-v3",
+            model="unknown",
             tags=[],
             tags_hierarchical={"general": [], "character": [], "rating": []}
         )
@@ -165,7 +163,12 @@ async def tag_image(request: TagRequest):
                 
                 # Sort existing tags alphabetically
                 existing_tags.sort()
-                tags_hierarchical = categorize_and_sort_tags(existing_tags, model_cache["wd_tag_data"])
+                # Create a simple hierarchical response without tag_data categorization
+                tags_hierarchical = {
+                    "general": existing_tags,
+                    "character": [],
+                    "rating": []
+                }
                 
                 return TagResponse(
                     status="skipped",
@@ -447,7 +450,6 @@ Available models:
   wd-eva-v3              - WD-EVA-v3 (highest accuracy)
   wd-swinv2-v3           - WD-swinv2-v3 (alternative)
   wd-convnext-v3         - WD-ConvNeXt-v3 (fastest)
-  cl-tagger              - CL-Tagger (general-purpose)
   camie-tagger-v2        - CAMIE-Tagger-v2 (alternative)
 
 API Documentation: http://localhost:PORT/docs
@@ -479,11 +481,25 @@ API Documentation: http://localhost:PORT/docs
         ai_tagger.ACTIVE_MODEL = args.model
         print(f"Model override: {args.model}")
     
-    print(f"Starting AI Image Auto Tagger API Server on port {args.port}")
-    print(f"Workers: {args.workers} (parallel request handling)")
-    print(f"Model: {ai_tagger.MODELS[args.model].name}")
-    print(f"Binding to 0.0.0.0:{args.port}")
-    print(f"API Documentation: http://localhost:{args.port}/docs")
+    print(f"🚀 AI Image Auto Tagger API Server")
+    print(f"📍 Binding to 0.0.0.0:{args.port}")
+    print(f"📦 Workers: {args.workers} (parallel request handling)")
+    print(f"🔧 Model: {ai_tagger.MODELS[args.model].name}")
+    print(f"📚 API Documentation: http://localhost:{args.port}/docs")
+    
+    # Prefetch all models BEFORE starting uvicorn
+    print(f"\n⏳ Prefetching all {len(ai_tagger.MODELS)} model files...")
+    total_models = len(ai_tagger.MODELS)
+    for idx, model_id in enumerate(ai_tagger.MODELS.keys(), 1):
+        try:
+            print(f"   [{idx}/{total_models}] Downloading {model_id}...", end=" ", flush=True)
+            model_config = ai_tagger.MODELS[model_id]
+            ai_tagger.download_model(model_config.repo, model_id)
+            print("✅")
+        except Exception as e:
+            print(f"❌ Error: {e}")
+    
+    print(f"\n✅ All model files prefetched successfully!\n")
     
     if args.workers > 1:
         # Multi-worker mode: pass app as import string

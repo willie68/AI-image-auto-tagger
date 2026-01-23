@@ -2,7 +2,7 @@
 
 ## Overview
 
-AI Image Auto Tagger supports 7 different AI models, each with different characteristics for accuracy, speed, and memory usage.
+AI Image Auto Tagger supports 6 different AI models, each with different characteristics for accuracy, speed, and memory usage.
 
 ## Available Models
 
@@ -13,7 +13,6 @@ AI Image Auto Tagger supports 7 different AI models, each with different charact
 | **WD-EVA-v3** | `wd-eva-v3` | ⭐⭐⭐⭐⭐ | ⚡ | 💾💾💾 | Maximum quality |
 | **WD-swinv2-v3** | `wd-swinv2-v3` | ⭐⭐⭐ | ⚡⚡ | 💾💾 | Alternative transformer |
 | **WD-ConvNeXt-v3** | `wd-convnext-v3` | ⭐⭐⭐⭐ | ⚡⚡⚡⚡ | 💾 | Speed-optimized ⚡ |
-| **CL-Tagger** | `cl-tagger` | ⭐⭐⭐ | ⚡⚡⚡ | 💾 | General-purpose |
 | **CAMIE-Tagger-v2** | `camie-tagger-v2` | ⭐⭐⭐ | ⚡⚡⚡ | 💾 | Alternative model |
 
 ## Model Details
@@ -58,13 +57,7 @@ All WD-v3 models support:
 - Low memory usage
 - **Recommended for real-time/batch processing**
 
-### Other Models
-
-#### cl-tagger
-- Community-driven model
-- General-purpose tagging
-- Fast inference
-- Good alternative to WD models
+### Alternative Models
 
 #### camie-tagger-v2
 - Alternative tagging approach
@@ -88,7 +81,7 @@ python server.py --help
 **Available options:**
 ```
 -m, --model {wd-vit-v3,wd-vit-large-v3,wd-eva-v3,wd-swinv2-v3,
-             wd-convnext-v3,cl-tagger,camie-tagger-v2}
+             wd-convnext-v3,camie-tagger-v2}
     AI model to use for tagging (default: wd-convnext-v3)
 ```
 
@@ -106,7 +99,7 @@ python command.py --help
 **Available options:**
 ```
 -m, --model {wd-vit-v3,wd-vit-large-v3,wd-eva-v3,wd-swinv2-v3,
-             wd-convnext-v3,cl-tagger,camie-tagger-v2}
+             wd-convnext-v3,camie-tagger-v2}
     AI model to use for tagging (default: wd-convnext-v3)
 ```
 
@@ -172,7 +165,7 @@ python command.py -p "C:\Images" -m wd-vit-large-v3 -r
 
 ### Alternative Approach
 ```bash
-python server.py --model cl-tagger
+python server.py --model camie-tagger-v2
 python command.py -p "C:\Images" -m camie-tagger-v2
 ```
 **Why:** Different tag vocabulary, good for comparison
@@ -185,11 +178,10 @@ python command.py -p "C:\Images" -m camie-tagger-v2
 |-------|------------|-----------|--------|
 | wd-convnext-v3 | 2.1s | 0.12s | 1.2GB |
 | wd-vit-v3 | 2.3s | 0.18s | 1.5GB |
-| wd-vit-large-v3 | 3.1s | 0.29s | 2.3GB |
 | wd-eva-v3 | 4.2s | 0.51s | 3.1GB |
 | wd-swinv2-v3 | 2.8s | 0.24s | 1.9GB |
-| cl-tagger | 2.0s | 0.15s | 1.3GB |
 | camie-tagger-v2 | 2.1s | 0.16s | 1.4GB |
+| cl-tagger | 2.0s | 0.15s | 1.3GB |
 
 **Note:** CPU inference is 10-50x slower depending on processor.
 
