@@ -45,6 +45,7 @@ python server.py --port 8765
 Eva/WD Tagging Models use ONNX Runtime with GPU acceleration via CUDAExecutionProvider when available.
 
 **Performance:**
+
 - **GPU Enabled**: ~2-5 seconds per image
 - **CPU Only**: ~15-20 seconds per image (4-6x slower)
 
@@ -53,25 +54,55 @@ Installation: See [DEVELOPMENT.md](DEVELOPMENT.md#troubleshooting) for GPU setup
 ## 📥 Installation
 
 ### Requirements
-- Python 3.10+ (3.13 recommended)
-- NVIDIA GPU with CUDA 13.1 (optional but recommended)
-- 8GB+ RAM (16GB+ for multiple models)
+
+- Python 3.10+ 
+- CUDA-capable GPU (optional)
+- ExifTool 12.15+ (for metadata writing)
 
 ### Setup
 
-```bash
-# 1. Create virtual environment
-python -m venv venv
-source venv/bin/activate  # Linux/Mac
-venv\Scripts\activate  # Windows
+1. **Clone repository**
 
-# 2. Install dependencies
-pip install -r requirements.txt
+   ```bash
+   git clone https://github.com/Deiwulf/AI-image-auto-tagger.git
+   cd AI-image-auto-tagger
+   ```
 
-# 3. For GPU support (optional)
-pip install onnxruntime-gpu>=1.23.0
-# Requires: NVIDIA GPU + CUDA 13.1 + NVIDIA Drivers
-```
+2. **Create virtual environment** (recommended)
+
+   ```bash
+   python -m venv .venv
+   # Windows
+   .venv\scripts\activate
+   # Linux/Mac
+   source .venv/bin/activate
+   ```
+
+3. Install requirements (for GPU/CUDA Support)
+   First install pytorch for Cuda support (here we install everything for the latest cuda 13)
+
+   ``` 
+   pip install torch torchvision --index-url https://download.pytorch.org/whl/cu130
+   ```
+
+   Second install onnxruntime for cuda
+   see https://onnxruntime.ai/docs/install/#nightly-for-cuda-13x
+
+   ```shell
+   pip install coloredlogs flatbuffers numpy packaging protobuf sympy
+   pip install --pre --index-url https://aiinfra.pkgs.visualstudio.com/PublicPackages/_packaging/ort-cuda-13-nightly/pypi/simple/ onnxruntime-gpu
+   ```
+
+   
+
+4. **Install base requirements**
+
+   ```bash
+   pip install -r requirements.txt
+   ```
+
+5. **Optional: Optimize PyTorch for your system**
+   Visit https://pytorch.org/get-started/locally/ for GPU-accelerated versions
 
 ### Verify Installation
 
@@ -288,65 +319,6 @@ python gui.py --model wd-vit-v3
 ```
 
 See [Model Selection Guide](docs/MODELS.md) for detailed comparison and recommendations.
-
-## Installation
-
-### Requirements
-- Python 3.10+ 
-- CUDA-capable GPU (optional)
-- ExifTool 12.15+ (for metadata writing)
-
-### Setup
-
-1. **Clone repository**
-
-   ```bash
-   git clone https://github.com/Deiwulf/AI-image-auto-tagger.git
-   cd AI-image-auto-tagger
-   ```
-
-2. **Create virtual environment** (recommended)
-
-   ```bash
-   python -m venv .venv
-   # Windows
-   .venv\scripts\activate
-   # Linux/Mac
-   source .venv/bin/activate
-   ```
-
-3. Install requirements (for GPU/CUDA Support)
-   First install pytorch for Cuda support (here we install everything for the latest cuda 13)
-   ``` 
-   pip3 install torch torchvision --index-url https://download.pytorch.org/whl/cu130
-   ```
-
-   Second install onnxruntime for cuda
-   see https://onnxruntime.ai/docs/install/#nightly-for-cuda-13x
-
-   ```shell
-   pip install coloredlogs flatbuffers numpy packaging protobuf sympy
-   pip install --pre --index-url https://aiinfra.pkgs.visualstudio.com/PublicPackages/_packaging/ort-cuda-13-nightly/pypi/simple/ onnxruntime-gpu
-   ```
-
-   
-
-4. **Install base requirements**
-
-   ```bash
-   pip install -r requirements.txt
-   ```
-
-5. **Optional: Optimize PyTorch for your system**
-   Visit https://pytorch.org/get-started/locally/ for GPU-accelerated versions
-
-6. **Some special install requirements**
-
-   ```shell
-   pip install transformers[torch] sentencepiece optimum[onnxruntime-gpu]
-   ```
-
-   
 
 ## Usage
 
