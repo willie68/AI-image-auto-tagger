@@ -145,6 +145,13 @@ class ModelCache:
             sess_options=sess_options
         )
         
+        # Log which provider is actually being used
+        active_providers = model.get_providers()
+        if 'CUDAExecutionProvider' in active_providers:
+            print(f"🎮 Model loaded on GPU (CUDA): {model_id}")
+        else:
+            print(f"🖥️  Model loaded on CPU: {model_id}")
+        
         return (model, tag_data, model_config.target_size, model_config.input_format)
     
     def clear(self):
