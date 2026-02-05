@@ -97,12 +97,24 @@ class TagResponse(BaseModel):
 async def root():
     """Health check endpoint"""
     cache_stats = ai_tagger.model_cache.get_stats()
+    
+    # Build available models with both ID and name
+    available_models = {}
+    for model_id, model_config in ai_tagger.MODELS.items():
+        available_models[model_id] = {
+            "id": model_id,
+            "name": model_config.name,
+            "repo": model_config.repo
+        }
+    
     return {
         "status": "running",
         "service": "AI Image Auto Tagger API",
         "version": "2.1.0",
+        "active_model": ai_tagger.ACTIVE_MODEL,
+        "active_model_name": ai_tagger.MODELS[ai_tagger.ACTIVE_MODEL].name,
         "model_cache": cache_stats,
-        "available_models": list(ai_tagger.MODELS.keys())
+        "available_models": available_models
     }
 
 @app.post("/tag", response_model=TagResponse)
@@ -232,7 +244,7 @@ async def tag_image(request: TagRequest):
         return TagResponse(
             status="success",
             message=f"Successfully tagged image with {len(final_tags)} tags using {model_id}",
-            model=ai_tagger.MODELS[model_id].name,
+            model=model_id,
             tags=final_tags,
             tags_hierarchical=tags_hierarchical
         )
@@ -354,7 +366,7 @@ async def tag_upload(
         return TagResponse(
             status="success",
             message=f"Successfully tagged image with {len(final_tags)} tags using {model_id}",
-            model=ai_tagger.MODELS[model_id].name,
+            model=model_id,
             tags=final_tags,
             tags_hierarchical=tags_hierarchical
         )
@@ -428,7 +440,7 @@ async def tag_batch(request: TagRequest):
         return TagResponse(
             status="success",
             message=f"Batch processing complete: {processed_count} processed, {skipped_count} skipped with {model_id}",
-            model=ai_tagger.MODELS[model_id].name,
+            model=model_id,
             tags=[],  # Batch mode doesn't return individual tags
             tags_hierarchical={"general": [], "character": [], "rating": []}
         )
