@@ -13,6 +13,8 @@ import os
 from typing import Optional, Any
 import tempfile
 from pathlib import Path
+import sys
+import asyncio
 
 def categorize_and_sort_tags(tags: list[str], tag_data) -> dict[str, list[str]]:
     """
@@ -449,6 +451,10 @@ async def tag_batch(request: TagRequest):
         raise HTTPException(status_code=500, detail=f"Processing error: {str(e)}")
 
 if __name__ == "__main__":
+    # Fix for Windows: Use ProactorEventLoop to avoid socket binding issues
+    if sys.platform == "win32":
+        asyncio.set_event_loop_policy(asyncio.WindowsProactorEventLoopPolicy())
+    
     parser = argparse.ArgumentParser(
         description="AI Image Auto Tagger REST API Server",
         formatter_class=argparse.RawDescriptionHelpFormatter,
