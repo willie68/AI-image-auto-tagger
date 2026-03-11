@@ -15,6 +15,7 @@ import tempfile
 from pathlib import Path
 import sys
 import asyncio
+import functools
 
 def categorize_and_sort_tags(tags: list[str], tag_data) -> dict[str, list[str]]:
     """
@@ -206,22 +207,31 @@ async def tag_image(request: TagRequest):
             detail=f"Unknown model '{model_id}'. Available models: {', '.join(ai_tagger.MODELS.keys())}"
         )
     
+    loop = asyncio.get_running_loop()
     try:
-        # Get model from cache (will load if not cached)
-        model_instance, tag_data, target_size, input_format = ai_tagger.model_cache.get(model_id)
+        # Get model from cache (will load if not cached).
+        # Run in executor to avoid blocking the event loop during model load.
+        model_instance, tag_data, target_size, input_format = await loop.run_in_executor(
+            None, ai_tagger.model_cache.get, model_id
+        )
         
-        # Extract tags using the centralized method
-        tags_hierarchical = ai_tagger.extract_tags_from_image(
-            request.image_path,
-            model_instance,
-            tag_data,
-            target_size,
-            input_format,
-            general_thresh=request.general_thresh,
-            character_thresh=request.character_thresh,
-            hide_rating_tags=request.hide_rating_tags,
-            character_tags_first=request.character_tags_first,
-            remove_separator=request.remove_separator
+        # Extract tags using the centralized method.
+        # Run in executor because inference is CPU/GPU-heavy and blocking.
+        tags_hierarchical = await loop.run_in_executor(
+            None,
+            functools.partial(
+                ai_tagger.extract_tags_from_image,
+                request.image_path,
+                model_instance,
+                tag_data,
+                target_size,
+                input_format,
+                general_thresh=request.general_thresh,
+                character_thresh=request.character_thresh,
+                hide_rating_tags=request.hide_rating_tags,
+                character_tags_first=request.character_tags_first,
+                remove_separator=request.remove_separator,
+            ),
         )
         
         # Flatten hierarchical tags to simple list
@@ -309,12 +319,9 @@ async def tag_upload(
             detail=f"File type not supported. Allowed: {', '.join(allowed_extensions)}"
         )
     
-    # Create temporary file with original extension
-    temp_dir = tempfile.gettempdir()
-    temp_path = os.path.join(temp_dir, file.filename)
-    
     try:
-        # Save uploaded file to temporary location
+        # Save uploaded file to a unique temporary location to avoid race conditions
+        # when multiple requests arrive with files of the same name
         content = await file.read()
         
         if len(content) < ai_tagger.MIN_FILE_SIZE_BYTES:
@@ -326,24 +333,35 @@ async def tag_upload(
                 tags_hierarchical={"general": [], "character": [], "rating": []}
             )
         
-        with open(temp_path, "wb") as f:
-            f.write(content)
+        with tempfile.NamedTemporaryFile(suffix=file_ext, delete=False) as tmp:
+            tmp.write(content)
+            temp_path = tmp.name
         
-        # Get model from cache (will load if not cached)
-        model_instance, tag_data, target_size, input_format = ai_tagger.model_cache.get(model_id)
+        loop = asyncio.get_running_loop()
         
-        # Extract tags using the centralized method
-        tags_hierarchical = ai_tagger.extract_tags_from_image(
-            temp_path,
-            model_instance,
-            tag_data,
-            target_size,
-            input_format,
-            general_thresh=general_thresh,
-            character_thresh=character_thresh,
-            hide_rating_tags=hide_rating_tags,
-            character_tags_first=character_tags_first,
-            remove_separator=remove_separator
+        # Get model from cache (will load if not cached).
+        # Run in executor to avoid blocking the event loop during model load.
+        model_instance, tag_data, target_size, input_format = await loop.run_in_executor(
+            None, ai_tagger.model_cache.get, model_id
+        )
+        
+        # Extract tags using the centralized method.
+        # Run in executor because inference is CPU/GPU-heavy and blocking.
+        tags_hierarchical = await loop.run_in_executor(
+            None,
+            functools.partial(
+                ai_tagger.extract_tags_from_image,
+                temp_path,
+                model_instance,
+                tag_data,
+                target_size,
+                input_format,
+                general_thresh=general_thresh,
+                character_thresh=character_thresh,
+                hide_rating_tags=hide_rating_tags,
+                character_tags_first=character_tags_first,
+                remove_separator=remove_separator,
+            ),
         )
         
         # Flatten hierarchical tags to simple list
@@ -418,20 +436,26 @@ async def tag_batch(request: TagRequest):
             detail=f"Unknown model '{model_id}'. Available models: {', '.join(ai_tagger.MODELS.keys())}"
         )
     
+    loop = asyncio.get_running_loop()
     try:
-        # Call the existing tag_images function with recursive=True
-        _, processed, skipped = ai_tagger.tag_images(
-            image_folder=request.image_path,
-            model=model_id,
-            recursive=True,
-            general_thresh=request.general_thresh,
-            character_thresh=request.character_thresh,
-            hide_rating_tags=request.hide_rating_tags,
-            character_tags_first=request.character_tags_first,
-            remove_separator=request.remove_separator,
-            overwrite_tags=request.overwrite_tags,
-            hierarchical_prefix=request.hierarchical_prefix,
-            output_to=output_to
+        # Call the existing tag_images function with recursive=True.
+        # Run in executor because batch processing is long-running and blocking.
+        _, processed, skipped = await loop.run_in_executor(
+            None,
+            functools.partial(
+                ai_tagger.tag_images,
+                image_folder=request.image_path,
+                model=model_id,
+                recursive=True,
+                general_thresh=request.general_thresh,
+                character_thresh=request.character_thresh,
+                hide_rating_tags=request.hide_rating_tags,
+                character_tags_first=request.character_tags_first,
+                remove_separator=request.remove_separator,
+                overwrite_tags=request.overwrite_tags,
+                hierarchical_prefix=request.hierarchical_prefix,
+                output_to=output_to,
+            ),
         )
         
         processed_list = processed.split("\n") if processed else []
@@ -451,10 +475,6 @@ async def tag_batch(request: TagRequest):
         raise HTTPException(status_code=500, detail=f"Processing error: {str(e)}")
 
 if __name__ == "__main__":
-    # Fix for Windows: Use ProactorEventLoop to avoid socket binding issues
-    if sys.platform == "win32":
-        asyncio.set_event_loop_policy(asyncio.WindowsProactorEventLoopPolicy())
-    
     parser = argparse.ArgumentParser(
         description="AI Image Auto Tagger REST API Server",
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -521,8 +541,8 @@ API Documentation: http://localhost:PORT/docs
     
     print(f"\n✅ All model files prefetched successfully!\n")
     
-    if args.workers > 1:
-        # Multi-worker mode: pass app as import string
+    if args.workers > 1 and sys.platform != "win32":
+        # Multi-worker mode is only supported on Unix (requires fork-based socket sharing).
         uvicorn.run(
             "server:app",
             host="0.0.0.0",
@@ -531,7 +551,11 @@ API Documentation: http://localhost:PORT/docs
             log_level="info"
         )
     else:
-        # Single-worker mode: pass app object directly
+        # On Windows, multi-process mode is not supported by uvicorn.
+        # Single-worker mode is used instead; concurrency is achieved via
+        # asyncio + run_in_executor (thread pool) for all blocking operations.
+        if args.workers > 1 and sys.platform == "win32":
+            print(f"⚠️  Multi-worker mode is not supported on Windows. Running with 1 worker.")
         uvicorn.run(
             app,
             host="0.0.0.0",
