@@ -319,6 +319,7 @@ async def tag_upload(
             detail=f"File type not supported. Allowed: {', '.join(allowed_extensions)}"
         )
     
+    temp_path = None
     try:
         # Save uploaded file to a unique temporary location to avoid race conditions
         # when multiple requests arrive with files of the same name
@@ -398,7 +399,7 @@ async def tag_upload(
     
     finally:
         # Clean up temporary file
-        if os.path.exists(temp_path):
+        if temp_path and os.path.exists(temp_path):
             try:
                 os.remove(temp_path)
             except OSError:
