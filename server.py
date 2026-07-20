@@ -16,6 +16,19 @@ from pathlib import Path
 import sys
 import asyncio
 import functools
+import socket
+
+
+def ensure_port_is_available(port: int) -> None:
+    """Exit the service if the requested port cannot be bound."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            sock.bind(("0.0.0.0", port))
+        except OSError as exc:
+            print(f"❌ Port {port} ist bereits belegt oder nicht verfügbar: {exc}")
+            print("🛑 Server-Start abgebrochen.")
+            sys.exit(1)
 
 def categorize_and_sort_tags(tags: list[str], tag_data) -> dict[str, list[str]]:
     """
@@ -516,6 +529,9 @@ API Documentation: http://localhost:PORT/docs
         help="Number of worker processes for parallel request handling (default: 4, recommended: 4-6 for RTX 2000, 6-8 for RTX 5080)"
     )
     args = parser.parse_args()
+
+    # Check port availability before any expensive startup work.
+    ensure_port_is_available(args.port)
     
     # Override the active model based on CLI argument
     if args.model != ai_tagger.ACTIVE_MODEL:
