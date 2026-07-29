@@ -1,0 +1,48 @@
+version: '3.8'
+
+services:
+  ai-image-tagger:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: ai-image-tagger
+    
+    # Enable GPU support (requires NVIDIA Container Toolkit)
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    
+    # Port mapping
+    ports:
+      - "8765:8765"
+    
+    # Volume mappings
+    volumes:
+      # Map your image directory (adjust path as needed)
+      - ./images:/app/images:ro
+      # Persistent output directories
+      - ./captions:/app/captions
+      - ./output:/app/output
+      # Model cache to avoid re-downloading
+      - ./cache:/root/.cache
+    
+    # Environment variables
+    environment:
+      - CUDA_VISIBLE_DEVICES=0
+      - ORT_CUDA_VERBOSE=1
+      - PYTHONUNBUFFERED=1
+    
+    # Restart policy
+    restart: unless-stopped
+    
+    # Healthcheck
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8765/docs"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
