@@ -189,6 +189,17 @@ class ModelConfig:
         self.input_format = input_format
         self.model_file = model_file
 
+
+WD_EVA02_LARGE_MODEL = ModelConfig(
+    name="SmilingWolf/wd-eva02-large-tagger-v3",
+    repo="SmilingWolf/wd-eva02-large-tagger-v3",
+    label_filename="selected_tags.csv",
+    subfolder="",
+    target_size=448,
+    input_format="NHWC",
+    model_file="model.onnx"
+)
+
 # Available models
 MODELS = {
     "wd-vit-v3": ModelConfig(
@@ -209,15 +220,8 @@ MODELS = {
         input_format="NHWC",
         model_file="model.onnx"
     ),
-    "wd-eva-v3": ModelConfig(
-        name="SmilingWolf/wd-eva02-large-tagger-v3",
-        repo="SmilingWolf/wd-eva02-large-tagger-v3",
-        label_filename="selected_tags.csv",
-        subfolder="",
-        target_size=448,
-        input_format="NHWC",
-        model_file="model.onnx"
-    ),
+    "wd-eva02-large-tagger-v3": WD_EVA02_LARGE_MODEL,
+    "wd-eva-v3": WD_EVA02_LARGE_MODEL,
     "wd-swinv2-v3": ModelConfig(
         name="SmilingWolf/wd-swinv2-tagger-v3",
         repo="SmilingWolf/wd-swinv2-tagger-v3",
@@ -248,7 +252,7 @@ MODELS = {
 }
 
 # Select active model - change this to switch between models
-ACTIVE_MODEL = "wd-convnext-v3" # Options: "wd-vit-v3", "wd-vit-large-v3", "wd-eva-v3", "wd-swinv2-v3", "wd-convnext-v3", "camie-tagger-v2"
+ACTIVE_MODEL = "wd-convnext-v3" # Options: "wd-vit-v3", "wd-vit-large-v3", "wd-eva02-large-tagger-v3", "wd-eva-v3", "wd-swinv2-v3", "wd-convnext-v3", "camie-tagger-v2"
 
 # File extension support and MIME type mapping
 type_map = {

@@ -83,7 +83,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="AI Image Auto Tagger API",
-    description="Tag images using SmilingWolf/wd-vit-tagger-v3 model",
+    description="Tag images using SmilingWolf wd-v3 and wd-eva02-large-tagger-v3 models",
     version="2.0.0",
     lifespan=lifespan
 )
@@ -91,7 +91,7 @@ app = FastAPI(
 # Request model with defaults from command.py
 class TagRequest(BaseModel):
     image_path: str = Field(..., description="Absolute path to the image file")
-    model: Optional[str] = Field(None, description="Model ID to use (e.g., 'wd-convnext-v3', 'wd-eva-v3'). If not specified, uses server default.")
+    model: Optional[str] = Field(None, description="Model ID to use (e.g., 'wd-convnext-v3', 'wd-eva02-large-tagger-v3'). If not specified, uses server default.")
     general_thresh: float = Field(0.35, description="General tag threshold (WD model)", ge=0.0, le=1.0)
     character_thresh: float = Field(0.85, description="Character tag threshold (WD model)", ge=0.0, le=1.0)
     hide_rating_tags: bool = Field(False, description="Hide rating tags (WD model)")
@@ -496,12 +496,13 @@ if __name__ == "__main__":
 Examples:
   python server.py --port 8765
   python server.py --port 8765 --model wd-convnext-v3
-  python server.py -p 8765 -m wd-eva-v3
+    python server.py -p 8765 -m wd-eva02-large-tagger-v3
 
 Available models:
   wd-vit-v3              - WD-v3 (default, balanced)
   wd-vit-large-v3        - WD-v3 Large (better accuracy)
-  wd-eva-v3              - WD-EVA-v3 (highest accuracy)
+    wd-eva02-large-tagger-v3 - WD-EVA02 Large (highest accuracy)
+    wd-eva-v3              - WD-EVA-v3 alias (backward compatibility)
   wd-swinv2-v3           - WD-swinv2-v3 (alternative)
   wd-convnext-v3         - WD-ConvNeXt-v3 (fastest)
   camie-tagger-v2        - CAMIE-Tagger-v2 (alternative)
