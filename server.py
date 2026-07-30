@@ -4,7 +4,8 @@ Provides HTTP endpoints to tag images with multiple AI models
 """
 
 import ai_tagger
-from fastapi import FastAPI, HTTPException, UploadFile, File, Form
+import gradio as gr
+from fastapi import FastAPI, HTTPException, UploadFile, File, Form, Request
 from pydantic import BaseModel, Field
 from contextlib import asynccontextmanager
 import uvicorn
@@ -17,6 +18,89 @@ import sys
 import asyncio
 import functools
 import socket
+import json
+import shutil
+from datetime import datetime
+import time
+
+from gui import create_interface
+
+
+def load_api_config(config_path: Optional[str] = None) -> tuple[Path, list[str]]:
+    """Load API key whitelist and storage path from apikeys.yaml."""
+    base_dir = Path(__file__).resolve().parent
+    config_file = Path(config_path) if config_path else base_dir / "apikeys.yaml"
+
+    output_path = base_dir / "uploads"
+    api_keys: list[str] = []
+
+    if config_file.exists():
+        try:
+            import yaml
+        except ImportError:
+            yaml = None
+
+        if yaml is not None:
+            with config_file.open("r", encoding="utf-8") as handle:
+                data = yaml.safe_load(handle) or {}
+            output_path = data.get("outputpath", output_path)
+            api_keys = data.get("apikeys", []) or []
+        else:
+            current_section = None
+            for line in config_file.read_text(encoding="utf-8").splitlines():
+                stripped = line.strip()
+                if not stripped or stripped.startswith("#"):
+                    continue
+                if stripped.startswith("outputpath:"):
+                    output_path = stripped.split(":", 1)[1].strip().strip("'\"")
+                    current_section = None
+                elif stripped.startswith("apikeys:"):
+                    current_section = "apikeys"
+                elif current_section == "apikeys" and stripped.startswith("- "):
+                    api_keys.append(stripped[2:].strip().strip("'\""))
+                else:
+                    current_section = None
+
+    if isinstance(output_path, str):
+        output_path = Path(output_path).expanduser()
+    elif not isinstance(output_path, Path):
+        output_path = Path(str(output_path)).expanduser()
+
+    if not output_path.is_absolute():
+        output_path = (base_dir / output_path).resolve()
+
+    return output_path, [str(key).strip() for key in api_keys if str(key).strip()]
+
+
+def get_api_key_from_request(request: Any) -> Optional[str]:
+    """Extract an API key from request headers case-insensitively."""
+    headers = getattr(request, "headers", None)
+    if headers is None:
+        return None
+
+    for name, value in headers.items():
+        if name.lower() == "x-apikey":
+            return value
+    return None
+
+
+def persist_tag_result(source_path: str, result_payload: dict[str, Any], original_filename: str, output_dir: Path) -> tuple[Path, Path]:
+    """Copy the tagged source image into a date-named subfolder and save the JSON payload there with a timestamped filename."""
+    output_dir.mkdir(parents=True, exist_ok=True)
+    timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S.%f").replace(" ", "_").replace(":", "-")
+    date_folder = datetime.now().strftime("%Y-%m-%d")
+    original_path = Path(original_filename)
+
+    tag_dir = output_dir / date_folder
+    tag_dir.mkdir(parents=True, exist_ok=True)
+
+    copied_path = tag_dir / f"{timestamp}-{original_path.name}"
+    shutil.copy2(source_path, copied_path)
+
+    json_path = tag_dir / f"{timestamp}-{original_path.name}.json"
+    json_path.write_text(json.dumps(result_payload, indent=2, ensure_ascii=False), encoding="utf-8")
+
+    return copied_path, json_path
 
 
 def ensure_port_is_available(port: int) -> None:
@@ -88,6 +172,13 @@ app = FastAPI(
     lifespan=lifespan
 )
 
+try:
+    ui_interface = create_interface(single_file_mode=True)
+    gr.mount_gradio_app(app, ui_interface, path="/ui")
+    print("✅ Gradio UI mounted at /ui")
+except Exception as exc:
+    print(f"⚠️  Could not mount Gradio UI at /ui: {exc}")
+
 # Request model with defaults from command.py
 class TagRequest(BaseModel):
     image_path: str = Field(..., description="Absolute path to the image file")
@@ -107,6 +198,7 @@ class TagResponse(BaseModel):
     model: str = Field(default="wd-vit-tagger-v3", description="Name of the model used for tagging")
     tags: list[str] = Field(default_factory=list, description="List of detected tags")
     tags_hierarchical: dict[str, list[str]] = Field(default_factory=dict, description="Tags grouped and sorted by category (general, character, rating)")
+    processing_time_ms: int = Field(default=0, description="Time spent tagging in milliseconds")
 
 
 @app.get("/")
@@ -127,6 +219,7 @@ async def root():
         "status": "running",
         "service": "AI Image Auto Tagger API",
         "version": "2.1.0",
+        "ui": "/ui",
         "active_model": ai_tagger.ACTIVE_MODEL,
         "active_model_name": ai_tagger.MODELS[ai_tagger.ACTIVE_MODEL].name,
         "model_cache": cache_stats,
@@ -134,7 +227,7 @@ async def root():
     }
 
 @app.post("/tag", response_model=TagResponse)
-async def tag_image(request: TagRequest):
+async def tag_image(request: TagRequest, api_request: Request):
     """
     Tag a single image using specified AI model and optionally save to XMP sidecar
     
@@ -209,6 +302,13 @@ async def tag_image(request: TagRequest):
             except Exception as e:
                 # If reading fails, fall back to processing the image
                 print(f"Warning: Could not read existing XMP: {e}")
+
+    api_key = get_api_key_from_request(api_request)
+    output_dir, allowed_keys = load_api_config()
+    if api_key is not None and api_key != "" and api_key in allowed_keys:
+        should_persist = False
+    else:
+        should_persist = True
     
     # Determine which model to use
     model_id = request.model if request.model else ai_tagger.ACTIVE_MODEL
@@ -228,6 +328,7 @@ async def tag_image(request: TagRequest):
             None, ai_tagger.model_cache.get, model_id
         )
         
+        start_time = time.perf_counter()
         # Extract tags using the centralized method.
         # Run in executor because inference is CPU/GPU-heavy and blocking.
         tags_hierarchical = await loop.run_in_executor(
@@ -246,6 +347,7 @@ async def tag_image(request: TagRequest):
                 remove_separator=request.remove_separator,
             ),
         )
+        processing_time_ms = round((time.perf_counter() - start_time) * 1000)
         
         # Flatten hierarchical tags to simple list
         final_tags = []
@@ -265,13 +367,32 @@ async def tag_image(request: TagRequest):
                 for tag in final_tags:
                     handler.add_hierarchical_subject(f"{request.hierarchical_prefix}|{tag}")
                 handler.save()
+
+        if should_persist:
+            persisted_image, persisted_json = persist_tag_result(
+                request.image_path,
+                {
+                    "status": "success",
+                    "message": f"Successfully tagged image with {len(final_tags)} tags using {model_id}",
+                    "model": model_id,
+                    "tags": final_tags,
+                    "tags_hierarchical": tags_hierarchical,
+                    "processing_time_ms": processing_time_ms,
+                },
+                os.path.basename(request.image_path),
+                output_dir,
+            )
+            message = f"Successfully tagged image with {len(final_tags)} tags using {model_id} | copied to {persisted_image.name} and {persisted_json.name} | processing time: {processing_time_ms} ms"
+        else:
+            message = f"Successfully tagged image with {len(final_tags)} tags using {model_id} | processing time: {processing_time_ms} ms"
         
         return TagResponse(
             status="success",
-            message=f"Successfully tagged image with {len(final_tags)} tags using {model_id}",
+            message=message,
             model=model_id,
             tags=final_tags,
-            tags_hierarchical=tags_hierarchical
+            tags_hierarchical=tags_hierarchical,
+            processing_time_ms=processing_time_ms,
         )
     
     except Exception as e:
@@ -282,6 +403,7 @@ async def tag_image(request: TagRequest):
 
 @app.post("/tag-upload", response_model=TagResponse)
 async def tag_upload(
+    request: Request,
     file: UploadFile = File(..., description="Image file to tag"),
     model: Optional[str] = Form(None, description="Model ID to use (e.g., 'wd-convnext-v3')"),
     general_thresh: float = Form(0.35, ge=0.0, le=1.0),
@@ -309,6 +431,13 @@ async def tag_upload(
     Returns:
         TagResponse with processing status and detected tags
     """
+    api_key = get_api_key_from_request(request)
+    output_dir, allowed_keys = load_api_config()
+    if api_key is not None and api_key != "" and api_key in allowed_keys:
+        should_persist = False
+    else:
+        should_persist = True
+
     # Determine which model to use
     model_id = model if model else ai_tagger.ACTIVE_MODEL
     
@@ -359,6 +488,7 @@ async def tag_upload(
             None, ai_tagger.model_cache.get, model_id
         )
         
+        start_time = time.perf_counter()
         # Extract tags using the centralized method.
         # Run in executor because inference is CPU/GPU-heavy and blocking.
         tags_hierarchical = await loop.run_in_executor(
@@ -377,6 +507,7 @@ async def tag_upload(
                 remove_separator=remove_separator,
             ),
         )
+        processing_time_ms = round((time.perf_counter() - start_time) * 1000)
         
         # Flatten hierarchical tags to simple list
         final_tags = []
@@ -396,13 +527,32 @@ async def tag_upload(
                 for tag in final_tags:
                     handler.add_hierarchical_subject(f"{hierarchical_prefix}|{tag}")
                 handler.save()
+
+        if should_persist:
+            persisted_image, persisted_json = persist_tag_result(
+                temp_path,
+                {
+                    "status": "success",
+                    "message": f"Successfully tagged image with {len(final_tags)} tags using {model_id}",
+                    "model": model_id,
+                    "tags": final_tags,
+                    "tags_hierarchical": tags_hierarchical,
+                    "processing_time_ms": processing_time_ms,
+                },
+                file.filename or "uploaded-image",
+                output_dir,
+            )
+            message = f"Successfully tagged image with {len(final_tags)} tags using {model_id} | copied to {persisted_image.name} and {persisted_json.name} | processing time: {processing_time_ms} ms"
+        else:
+            message = f"Successfully tagged image with {len(final_tags)} tags using {model_id} | processing time: {processing_time_ms} ms"
         
         return TagResponse(
             status="success",
-            message=f"Successfully tagged image with {len(final_tags)} tags using {model_id}",
+            message=message,
             model=model_id,
             tags=final_tags,
-            tags_hierarchical=tags_hierarchical
+            tags_hierarchical=tags_hierarchical,
+            processing_time_ms=processing_time_ms,
         )
     
     except Exception as e:
@@ -501,8 +651,8 @@ Examples:
 Available models:
   wd-vit-v3              - WD-v3 (default, balanced)
   wd-vit-large-v3        - WD-v3 Large (better accuracy)
-    wd-eva02-large-tagger-v3 - WD-EVA02 Large (highest accuracy)
-    wd-eva-v3              - WD-EVA-v3 alias (backward compatibility)
+  wd-eva02-large-tagger-v3 - WD-EVA02 Large (highest accuracy)
+  wd-eva-v3              - WD-EVA-v3 alias (backward compatibility)
   wd-swinv2-v3           - WD-swinv2-v3 (alternative)
   wd-convnext-v3         - WD-ConvNeXt-v3 (fastest)
   camie-tagger-v2        - CAMIE-Tagger-v2 (alternative)

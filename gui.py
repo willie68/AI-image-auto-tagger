@@ -5,13 +5,158 @@ This module provides the web-based user interface for the AI image tagging syste
 It separates the UI logic from the core tagging functionality in ai_tagger.py.
 """
 
+from pathlib import Path
+import time
+
 import gradio as gr
 import ai_tagger
 
 
-def create_interface():
-    """Create and return the Gradio interface"""
-    
+def process_single_image(image_path, model, general_thresh, character_thresh, hide_rating_tags, character_tags_first, remove_separator, api_key=None, request=None):
+    """Tag a single uploaded image and return a readable status plus JSON result."""
+    if not image_path:
+        return (
+            "Please upload an image first.",
+            {
+                "status": "idle",
+                "message": "No image uploaded",
+                "model": model,
+                "tags": [],
+                "tags_hierarchical": {"general": [], "character": [], "rating": []},
+            },
+        )
+
+    if model not in ai_tagger.MODELS:
+        return (
+            f"Unknown model '{model}'",
+            {
+                "status": "error",
+                "message": f"Unknown model '{model}'",
+                "model": model,
+                "tags": [],
+                "tags_hierarchical": {"general": [], "character": [], "rating": []},
+            },
+        )
+
+    try:
+        from server import load_api_config, persist_tag_result
+
+        output_dir, allowed_keys = load_api_config()
+        if api_key is not None and api_key != "" and api_key in allowed_keys:
+            should_persist = False
+        else:
+            should_persist = True
+
+        model_instance, tag_data, target_size, input_format = ai_tagger.model_cache.get(model)
+        start_time = time.perf_counter()
+        tags_hierarchical = ai_tagger.extract_tags_from_image(
+            image_path,
+            model_instance,
+            tag_data,
+            target_size,
+            input_format,
+            general_thresh=general_thresh,
+            character_thresh=character_thresh,
+            hide_rating_tags=hide_rating_tags,
+            character_tags_first=character_tags_first,
+            remove_separator=remove_separator,
+        )
+        processing_time_ms = round((time.perf_counter() - start_time) * 1000)
+        final_tags = []
+        for category_tags in tags_hierarchical.values():
+            final_tags.extend(category_tags)
+
+        result = {
+            "status": "success",
+            "message": f"Tagged image with {len(final_tags)} tags",
+            "model": model,
+            "tags": final_tags,
+            "tags_hierarchical": tags_hierarchical,
+            "processing_time_ms": processing_time_ms,
+        }
+        if should_persist:
+            persist_tag_result(
+                image_path,
+                result,
+                str(Path(image_path).name),
+                output_dir,
+            )
+        return f"Done: {len(final_tags)} tags in {result['processing_time_ms']} ms", result
+    except Exception as exc:
+        return (
+            f"Error: {exc}",
+            {
+                "status": "error",
+                "message": str(exc),
+                "model": model,
+                "tags": [],
+                "tags_hierarchical": {"general": [], "character": [], "rating": []},
+            },
+        )
+
+
+def create_interface(single_file_mode=False):
+    """Create and return the Gradio interface."""
+
+    if single_file_mode:
+        iface = gr.Interface(
+            fn=process_single_image,
+            inputs=[
+                gr.Image(
+                    type="filepath",
+                    label="Upload an image"
+                ),
+                gr.Dropdown(
+                    choices=list(ai_tagger.MODELS.keys()),
+                    value=ai_tagger.ACTIVE_MODEL,
+                    label="Select Model",
+                    info="Choose the AI model to use for tagging"
+                ),
+                gr.Slider(
+                    minimum=0,
+                    maximum=1,
+                    step=0.01,
+                    value=0.35,
+                    label="General tags threshold",
+                    info="Confidence threshold for general tags (0.0-1.0)"
+                ),
+                gr.Slider(
+                    minimum=0,
+                    maximum=1,
+                    step=0.01,
+                    value=0.85,
+                    label="Character tags threshold",
+                    info="Confidence threshold for character tags (0.0-1.0)"
+                ),
+                gr.Checkbox(
+                    label="Hide rating tags",
+                    value=True,
+                    info="Exclude safe/questionable/explicit rating tags"
+                ),
+                gr.Checkbox(
+                    label="Character tags first",
+                    info="Reorder tags to place character tags first"
+                ),
+                gr.Checkbox(
+                    label="Remove separator",
+                    value=False,
+                    info="Replace underscores with spaces in tags"
+                ),
+                gr.Textbox(
+                    label="API Key",
+                    value="",
+                    info="Optional API key for server-side persistence checks"
+                ),
+            ],
+            outputs=[
+                gr.Textbox(label="Status"),
+                gr.JSON(label="Tag Result"),
+            ],
+            title="AI Image Tagger - Single File UI",
+            description="Upload one image, preview it, and inspect the detected tags directly in the browser. Technical notes: Transferred and generated data are temporarily stored for technical reasons.",
+        )
+        return iface
+
     iface = gr.Interface(
         fn=ai_tagger.tag_images,
         inputs=[
@@ -88,7 +233,7 @@ def create_interface():
             ["C:\\MyImages", "wd-convnext-v3", True, 0.35, 0.85, True, False, False, False, "wd", "XMP"],
         ]
     )
-    
+
     return iface
 
 

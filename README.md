@@ -112,6 +112,26 @@ python verify_installation.py
 
 Expected output: `✅ ALL TESTS PASSED - System is ready for production!`
 
+## 🧪 Development
+
+For local development and regression tests, install pytest in the same environment:
+
+```bash
+pip install pytest
+```
+
+Run the test suite with:
+
+```bash
+python -m pytest
+```
+
+For a single test file:
+
+```bash
+python -m pytest tests/test_server_persistence.py
+```
+
 ## 🔌 API Usage
 
 ### Start Server
