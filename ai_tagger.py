@@ -40,8 +40,9 @@ MIN_FILE_SIZE_BYTES = 1024  # 1 KB
 # Maximum number of parallel worker threads for image processing
 MAX_WORKER_THREADS = 10
 
-# Maximum number of models to keep in memory simultaneously
-MAX_CACHED_MODELS = 3  # Adjust based on available VRAM (8GB: 2-3, 16GB: 4-8)
+# Maximum number of models to keep in memory simultaneously.
+# Configure with AI_TAGGER_MAX_CACHED_MODELS; default keeps memory usage low.
+MAX_CACHED_MODELS = max(1, int(os.getenv("AI_TAGGER_MAX_CACHED_MODELS", "1")))
 
 
 class ModelCache:

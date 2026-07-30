@@ -6,6 +6,8 @@ services:
       context: .
       dockerfile: Dockerfile
     container_name: ai-image-tagger
+    user: "${UID:-1000}:${GID:-1000}"
+    command: ["python", "server.py", "--host", "0.0.0.0", "--port", "8765", "--workers", "1"]
     
     # Enable GPU support (requires NVIDIA Container Toolkit)
     deploy:
@@ -27,14 +29,23 @@ services:
       # Persistent output directories
       - ./captions:/app/captions
       - ./output:/app/output
-      # Model cache to avoid re-downloading
-      - ./cache:/root/.cache
+      # Persist apikeys.yaml outputpath (/data) to host
+      - /opt/ai-tagger/data:/data
     
     # Environment variables
     environment:
       - CUDA_VISIBLE_DEVICES=0
       - ORT_CUDA_VERBOSE=1
       - PYTHONUNBUFFERED=1
+      - AI_TAGGER_MAX_CACHED_MODELS=1
+      - HF_HOME=/data/.cache/huggingface
+      - HUGGINGFACE_HUB_CACHE=/data/.cache/huggingface/hub
+      - TORCH_HOME=/data/.cache/torch
+
+    # Explicit DNS resolvers to avoid temporary name-resolution failures
+    dns:
+      - 1.1.1.1
+      - 8.8.8.8
     
     # Restart policy
     restart: unless-stopped

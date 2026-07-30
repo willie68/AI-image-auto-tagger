@@ -1,8 +1,8 @@
 # Multi-stage Docker image for AI Image Auto Tagger with NVIDIA GPU support
-# Base: NVIDIA CUDA 12.1 with Ubuntu 22.04
+# Base: NVIDIA CUDA 13.2.1 with Ubuntu 24.04
 # Supports GTX 1660 Super and other CUDA-capable GPUs
 
-FROM nvidia/cuda:12.1.0-runtime-ubuntu22.04
+FROM nvidia/cuda:13.2.1-runtime-ubuntu24.04
 
 # Prevent interactive prompts during installation
 ENV DEBIAN_FRONTEND=noninteractive
@@ -12,25 +12,21 @@ WORKDIR /app
 
 # Install system dependencies
 RUN apt-get update && apt-get install -y \
-    python3.11 \
-    python3.11-venv \
+    python3 \
+    python3-venv \
     python3-pip \
     wget \
     curl \
-    libgl1-mesa-glx \
+    libgl1 \
     libglib2.0-0 \
     libsm6 \
     libxext6 \
     libxrender-dev \
-    && rm -rf /var/lib/apt/lists/*
-
-# Install ExifTool for metadata handling
-RUN apt-get update && apt-get install -y \
     libimage-exiftool-perl \
     && rm -rf /var/lib/apt/lists/*
 
 # Create Python virtual environment
-RUN python3.11 -m venv /opt/venv
+RUN python3 -m venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 
 # Upgrade pip
@@ -39,8 +35,8 @@ RUN pip install --no-cache-dir --upgrade pip setuptools wheel
 # Copy requirements first for better layer caching
 COPY requirements.txt .
 
-# Install PyTorch with CUDA 12.1 support
-RUN pip install --no-cache-dir torch torchvision --index-url https://download.pytorch.org/whl/cu121
+# Install PyTorch with CUDA 13.2 support
+RUN pip install --no-cache-dir torch torchvision --index-url https://download.pytorch.org/whl/cu132
 
 # Install ONNX Runtime GPU
 RUN pip install --no-cache-dir onnxruntime-gpu
@@ -51,8 +47,12 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Copy application files
 COPY . .
 
-# Create output directories
-RUN mkdir -p ./captions ./output
+# Create writable directories for non-root runtime UID/GID
+RUN mkdir -p ./captions ./output /data && \
+    chown -R 1000:1000 /app /opt/venv /data
+
+# Drop root privileges for runtime
+USER 1000:1000
 
 # Expose the default server port
 EXPOSE 8765

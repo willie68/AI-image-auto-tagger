@@ -1,4 +1,4 @@
-outputpath: /tmp/aitagger/
+outputpath: /data
 # this is only an example API key, please replace it with your own key
 apikeys: 
   - <add your key here>

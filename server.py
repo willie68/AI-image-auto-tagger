@@ -91,14 +91,51 @@ def persist_tag_result(source_path: str, result_payload: dict[str, Any], origina
     date_folder = datetime.now().strftime("%Y-%m-%d")
     original_path = Path(original_filename)
 
+    # Derive a file extension from the actual image payload to avoid
+    # writing files with a mismatched or missing suffix.
+    detected_extension = original_path.suffix.lower()
+    extension_map = {
+        "JPEG": ".jpg",
+        "PNG": ".png",
+        "WEBP": ".webp",
+        "GIF": ".gif",
+        "BMP": ".bmp",
+        "TIFF": ".tiff",
+    }
+    try:
+        from PIL import Image
+
+        with Image.open(source_path) as img:
+            image_ext = extension_map.get((img.format or "").upper())
+        if image_ext:
+            detected_extension = image_ext
+    except Exception:
+        # Keep original suffix if format detection fails.
+        pass
+
+    base_name = original_path.stem or "image"
+    final_name = f"{base_name}{detected_extension}" if detected_extension else base_name
+
     tag_dir = output_dir / date_folder
     tag_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        os.chmod(tag_dir, 0o755)
+    except OSError:
+        pass
 
-    copied_path = tag_dir / f"{timestamp}-{original_path.name}"
+    copied_path = tag_dir / f"{timestamp}-{final_name}"
     shutil.copy2(source_path, copied_path)
+    try:
+        os.chmod(copied_path, 0o644)
+    except OSError:
+        pass
 
-    json_path = tag_dir / f"{timestamp}-{original_path.name}.json"
+    json_path = tag_dir / f"{timestamp}-{final_name}.json"
     json_path.write_text(json.dumps(result_payload, indent=2, ensure_ascii=False), encoding="utf-8")
+    try:
+        os.chmod(json_path, 0o644)
+    except OSError:
+        pass
 
     return copied_path, json_path
 
@@ -667,6 +704,12 @@ API Documentation: http://localhost:PORT/docs
         help="HTTP port to bind to (default: 8765)"
     )
     parser.add_argument(
+        "--host",
+        type=str,
+        default="0.0.0.0",
+        help="Host interface to bind to (default: 0.0.0.0)"
+    )
+    parser.add_argument(
         "-m", "--model",
         type=str,
         default=ai_tagger.ACTIVE_MODEL,
@@ -676,8 +719,8 @@ API Documentation: http://localhost:PORT/docs
     parser.add_argument(
         "-w", "--workers",
         type=int,
-        default=4,
-        help="Number of worker processes for parallel request handling (default: 4, recommended: 4-6 for RTX 2000, 6-8 for RTX 5080)"
+        default=1,
+        help="Number of worker processes for request handling (default: 1; increase only if enough VRAM is available)"
     )
     args = parser.parse_args()
 
@@ -690,7 +733,7 @@ API Documentation: http://localhost:PORT/docs
         print(f"Model override: {args.model}")
     
     print(f"🚀 AI Image Auto Tagger API Server")
-    print(f"📍 Binding to 0.0.0.0:{args.port}")
+    print(f"📍 Binding to {args.host}:{args.port}")
     print(f"📦 Workers: {args.workers} (parallel request handling)")
     print(f"🔧 Model: {ai_tagger.MODELS[args.model].name}")
     print(f"📚 API Documentation: http://localhost:{args.port}/docs")
@@ -713,7 +756,7 @@ API Documentation: http://localhost:PORT/docs
         # Multi-worker mode is only supported on Unix (requires fork-based socket sharing).
         uvicorn.run(
             "server:app",
-            host="0.0.0.0",
+            host=args.host,
             port=args.port,
             workers=args.workers,
             log_level="info"
@@ -726,7 +769,7 @@ API Documentation: http://localhost:PORT/docs
             print(f"⚠️  Multi-worker mode is not supported on Windows. Running with 1 worker.")
         uvicorn.run(
             app,
-            host="0.0.0.0",
+            host=args.host,
             port=args.port,
             log_level="info"
         )
