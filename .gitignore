@@ -1,4 +1,5 @@
-captions/
+cache/
 __pycache__/
 
 test/
+cache/huggingface/.agent_harnesses.json

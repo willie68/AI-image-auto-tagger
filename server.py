@@ -26,6 +26,36 @@ import time
 from gui import create_interface
 
 
+def normalize_root_path(path: str) -> str:
+    """Normalize an ASGI root_path value (empty or '/prefix')."""
+    if not path:
+        return ""
+    normalized = path.strip()
+    if not normalized or normalized == "/":
+        return ""
+    if not normalized.startswith("/"):
+        normalized = f"/{normalized}"
+    return normalized.rstrip("/")
+
+
+APP_ROOT_PATH = normalize_root_path(os.getenv("AI_TAGGER_ROOT_PATH", ""))
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Lifespan event handler - models are already prefetched before server starts"""
+    # Startup
+    print("🚀 AI Image Auto Tagger API Server worker starting...")
+    print(f"📦 Model cache capacity: {ai_tagger.MAX_CACHED_MODELS} models")
+
+    yield
+
+    # Shutdown (cleanup cached models)
+    print("\n🛑 Shutting down AI Image Auto Tagger API worker")
+    ai_tagger.model_cache.clear()
+    print("✅ Model cache cleared")
+
+
 def load_api_config(config_path: Optional[str] = None) -> tuple[Path, list[str]]:
     """Load API key whitelist and storage path from apikeys.yaml."""
     base_dir = Path(__file__).resolve().parent
@@ -188,31 +218,32 @@ def categorize_and_sort_tags(tags: list[str], tag_data) -> dict[str, list[str]]:
     
     return categorized
 
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    """Lifespan event handler - models are already prefetched before server starts"""
-    # Startup
-    print("🚀 AI Image Auto Tagger API Server worker starting...")
-    print(f"📦 Model cache capacity: {ai_tagger.MAX_CACHED_MODELS} models")
-    
-    yield
-    
-    # Shutdown (cleanup cached models)
-    print("\n🛑 Shutting down AI Image Auto Tagger API worker")
-    ai_tagger.model_cache.clear()
-    print("✅ Model cache cleared")
-
 app = FastAPI(
     title="AI Image Auto Tagger API",
     description="Tag images using SmilingWolf wd-v3 and wd-eva02-large-tagger-v3 models",
     version="2.0.0",
-    lifespan=lifespan
+    lifespan=lifespan,
+    root_path=APP_ROOT_PATH
 )
 
 try:
     ui_interface = create_interface(single_file_mode=True)
-    gr.mount_gradio_app(app, ui_interface, path="/ui")
+    app = gr.mount_gradio_app(
+        app,
+        ui_interface,
+        path="/ui",
+    )
+    app = gr.mount_gradio_app(
+        app,
+        ui_interface,
+        path="/aitagger/ui",
+    )
     print("✅ Gradio UI mounted at /ui")
+    try:
+        ui_routes = [getattr(route, "path", "") for route in app.routes if hasattr(route, "path")]
+        print(f"🔎 Registered /ui route: {any(path == '/ui' or path.startswith('/ui/') for path in ui_routes)}")
+    except Exception:
+        pass
 except Exception as exc:
     print(f"⚠️  Could not mount Gradio UI at /ui: {exc}")
 
@@ -256,7 +287,7 @@ async def root():
         "status": "running",
         "service": "AI Image Auto Tagger API",
         "version": "2.1.0",
-        "ui": "/ui",
+        "ui": f"{APP_ROOT_PATH}/ui" if APP_ROOT_PATH else "/ui",
         "active_model": ai_tagger.ACTIVE_MODEL,
         "active_model_name": ai_tagger.MODELS[ai_tagger.ACTIVE_MODEL].name,
         "model_cache": cache_stats,
@@ -734,6 +765,7 @@ API Documentation: http://localhost:PORT/docs
     
     print(f"🚀 AI Image Auto Tagger API Server")
     print(f"📍 Binding to {args.host}:{args.port}")
+    print(f"🌐 Root path: {APP_ROOT_PATH or '/'}")
     print(f"📦 Workers: {args.workers} (parallel request handling)")
     print(f"🔧 Model: {ai_tagger.MODELS[args.model].name}")
     print(f"📚 API Documentation: http://localhost:{args.port}/docs")

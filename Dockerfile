@@ -44,12 +44,12 @@ RUN pip install --no-cache-dir onnxruntime-gpu
 # Install remaining Python dependencies
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Copy application files
-COPY . .
+# Copy application files with target runtime ownership to avoid expensive recursive chown
+COPY --chown=1000:1000 . .
 
-# Create writable directories for non-root runtime UID/GID
-RUN mkdir -p ./captions ./output /data && \
-    chown -R 1000:1000 /app /opt/venv /data
+# Create writable directories needed at runtime
+RUN mkdir -p /app/captions /app/output /data && \
+    chown 1000:1000 /data
 
 # Drop root privileges for runtime
 USER 1000:1000
