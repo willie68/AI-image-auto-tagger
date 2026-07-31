@@ -138,7 +138,30 @@ class ModelCache:
         # Create ONNX session
         sess_options = rt.SessionOptions()
         sess_options.log_severity_level = 2
-        providers = ['CUDAExecutionProvider', 'CPUExecutionProvider'] if cuda_available else ['CPUExecutionProvider']
+
+        # Verhindert unnötiges Thread-Overhead bei GPU-Nutzung
+        sess_options.intra_op_num_threads = 1
+        sess_options.inter_op_num_threads = 1
+        # Setzt das Graph-Optimierungslevel hoch (reduziert oft VRAM im Betrieb)
+        sess_options.graph_optimization_level = rt.GraphOptimizationLevel.ORT_ENABLE_ALL
+
+        # 2. CUDA-Provider-Optionen restriktiver konfigurieren
+        # früher providers = ['CUDAExecutionProvider', 'CPUExecutionProvider'] if cuda_available else ['CPUExecutionProvider']
+        if cuda_available:
+            cuda_options = {
+                'device_id': '0',
+                # 'kSameAsRequested' und 'DEFAULT' minimieren den VRAM-Hunger drastisch.
+                # Verhindert Out-Of-Memory (OOM) Fehler bei Grafikkarten mit <= 6GB VRAM.
+                'arena_extend_strategy': 'kSameAsRequested',
+                # Setzt ein hartes Limit pro Instanz (z. B. max 2 GB)
+                # Passen Sie diesen Wert an, falls das Modell mehr braucht
+                'gpu_mem_limit': str(3 * 1024 * 1024 * 1024), 
+                # Nutzt sparsamere Algorithmen für Faltungen
+                'cudnn_conv_algo_search': 'DEFAULT'
+            }
+            providers = [('CUDAExecutionProvider', cuda_options), 'CPUExecutionProvider']
+        else:
+            providers = ['CPUExecutionProvider']
         
         model = rt.InferenceSession(
             model_path,
@@ -147,7 +170,7 @@ class ModelCache:
         )
         
         # Log which provider is actually being used
-        active_providers = model.get_providers()
+        active_providers = model.get_provider_options().keys()
         if 'CUDAExecutionProvider' in active_providers:
             print(f"🎮 Model loaded on GPU (CUDA): {model_id}")
         else:

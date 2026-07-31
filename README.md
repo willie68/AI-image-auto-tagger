@@ -136,7 +136,7 @@ python -m pytest tests/test_server_persistence.py
 
 ### Start Server
 ```bash
-python server.py --port 8765 --workers 4
+python server.py --port 8765 --workers 1
 ```
 
 ### Tag Image (GPU)
@@ -325,7 +325,7 @@ You can select different models for each entry point:
 
 **Server:**
 ```bash
-python server.py --port 8765 --model wd-convnext-v3 --workers 4
+python server.py --port 8765 --model wd-convnext-v3 --workers 1
 ```
 
 **CLI:**
@@ -349,11 +349,11 @@ Start the server:
 # Start with default model (on-demand loading)
 python server.py --port 8765
 
-# Start with 4 workers for parallel request handling
-python server.py --port 8765 --workers 4
+# Start with the Windows-compatible single-worker fallback
+python server.py --port 8765 --workers 1
 
 # Set default model preference
-python server.py --port 8765 --model wd-convnext-v3 --workers 4
+python server.py --port 8765 --model wd-convnext-v3 --workers 1
 ```
 
 **🚀 NEW: Multi-Model Support**
@@ -361,9 +361,9 @@ python server.py --port 8765 --model wd-convnext-v3 --workers 4
 - LRU cache for multiple models (up to 3 by default)
 - Per-request model selection
 - Automatic memory management
-- **Parallel processing**: Configure workers for concurrent requests (default: 4)
-  - RTX 2000 (8GB): 4-6 workers recommended
-  - RTX 5080 (16GB): 6-8 workers recommended
+- **Parallel processing**: Configure workers for concurrent requests (Windows default: 1, Unix-like systems can use more)
+  - Windows: use the single-worker fallback unless you are running in a Unix-like environment
+  - Linux/macOS: higher worker counts may improve concurrency when enough resources are available
 
 Server endpoints:
 - `GET /` - Health check, cache status and available models

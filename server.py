@@ -22,6 +22,7 @@ import json
 import shutil
 from datetime import datetime
 import time
+import logging
 
 from gui import create_interface
 
@@ -39,6 +40,70 @@ def normalize_root_path(path: str) -> str:
 
 
 APP_ROOT_PATH = normalize_root_path(os.getenv("AI_TAGGER_ROOT_PATH", ""))
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+logger = logging.getLogger("ai_tagger.server")
+
+MAX_CONCURRENT_TAGGING_TASKS = 4
+ESTIMATED_TAGGING_TIME_SECONDS = 0.5
+QUEUE_TIMEOUT_SECONDS = 15.0
+MAX_QUEUED_REQUESTS = max(1, int((QUEUE_TIMEOUT_SECONDS / ESTIMATED_TAGGING_TIME_SECONDS) * MAX_CONCURRENT_TAGGING_TASKS))
+
+request_semaphore = asyncio.Semaphore(MAX_CONCURRENT_TAGGING_TASKS)
+request_queue: asyncio.Queue[asyncio.Task[Any]] = asyncio.Queue(maxsize=MAX_QUEUED_REQUESTS)
+
+
+async def acquire_tagging_slot() -> None:
+    """Acquire a slot for a tagging request or fail fast when the queue is saturated."""
+    try:
+        await asyncio.wait_for(request_queue.put(asyncio.create_task(asyncio.sleep(0))), timeout=QUEUE_TIMEOUT_SECONDS)
+        logger.info(
+            "Tagging queue slot acquired (queue_size=%s/%s, semaphore_size=%s)",
+            request_queue.qsize(),
+            MAX_QUEUED_REQUESTS,
+            MAX_CONCURRENT_TAGGING_TASKS,
+        )
+    except asyncio.TimeoutError as exc:
+        logger.warning(
+            "Tagging queue saturated; rejecting request after %.1f seconds (queue_size=%s/%s)",
+            QUEUE_TIMEOUT_SECONDS,
+            request_queue.qsize(),
+            MAX_QUEUED_REQUESTS,
+        )
+        raise HTTPException(status_code=429, detail="Too many requests; the tagging queue is full. Please try again shortly.") from exc
+
+    try:
+        await asyncio.wait_for(request_semaphore.acquire(), timeout=QUEUE_TIMEOUT_SECONDS)
+        logger.info(
+            "Tagging slot acquired (active_tasks=%s/%s)",
+            MAX_CONCURRENT_TAGGING_TASKS - request_semaphore._value,
+            MAX_CONCURRENT_TAGGING_TASKS,
+        )
+    except asyncio.TimeoutError as exc:
+        request_queue.get_nowait()
+        logger.warning(
+            "Tagging queue saturated; semaphore timeout after %.1f seconds (active_tasks=%s/%s)",
+            QUEUE_TIMEOUT_SECONDS,
+            MAX_CONCURRENT_TAGGING_TASKS - request_semaphore._value,
+            MAX_CONCURRENT_TAGGING_TASKS,
+        )
+        raise HTTPException(status_code=429, detail="Too many requests; the tagging queue is full. Please try again shortly.") from exc
+
+
+async def release_tagging_slot() -> None:
+    """Release a tagging slot after request completion."""
+    request_semaphore.release()
+    try:
+        request_queue.get_nowait()
+    except asyncio.QueueEmpty:
+        pass
+    logger.info(
+        "Tagging slot released (active_tasks=%s/%s, queue_size=%s/%s)",
+        MAX_CONCURRENT_TAGGING_TASKS - request_semaphore._value,
+        MAX_CONCURRENT_TAGGING_TASKS,
+        request_queue.qsize(),
+        MAX_QUEUED_REQUESTS,
+    )
 
 
 @asynccontextmanager
@@ -388,6 +453,7 @@ async def tag_image(request: TagRequest, api_request: Request):
             detail=f"Unknown model '{model_id}'. Available models: {', '.join(ai_tagger.MODELS.keys())}"
         )
     
+    await acquire_tagging_slot()
     loop = asyncio.get_running_loop()
     try:
         # Get model from cache (will load if not cached).
@@ -530,6 +596,7 @@ async def tag_upload(
         )
     
     temp_path = None
+    await acquire_tagging_slot()
     try:
         # Save uploaded file to a unique temporary location to avoid race conditions
         # when multiple requests arrive with files of the same name
@@ -629,6 +696,7 @@ async def tag_upload(
         raise HTTPException(status_code=500, detail=f"Processing error: {str(e)}")
     
     finally:
+        await release_tagging_slot()
         # Clean up temporary file
         if temp_path and os.path.exists(temp_path):
             try:
