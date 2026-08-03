@@ -21,7 +21,7 @@ echo Virtual environment activated
 echo.
 
 echo Starting FastAPI server...
-python server.py %*
+python -u server.py %*
 
 if errorlevel 1 (
     echo.

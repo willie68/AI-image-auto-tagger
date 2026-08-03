@@ -3,6 +3,11 @@ FastAPI REST Server for AI Image Auto Tagger
 Provides HTTP endpoints to tag images with multiple AI models
 """
 
+# Early feedback before heavy imports
+import sys
+print("⏳ Initializing AI Image Auto Tagger...", flush=True)
+print("📦 Loading dependencies...", flush=True)
+
 import ai_tagger
 import gradio as gr
 from fastapi import FastAPI, HTTPException, UploadFile, File, Form, Request
