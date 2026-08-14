@@ -17,6 +17,23 @@ from typing import Iterator, Dict, Tuple, Any
 from collections import OrderedDict
 from datetime import datetime
 
+# ===== HUGGINGFACE HUB OPTIMIZATION =====
+# Configure HuggingFace hub to handle redirects efficiently
+# These settings help with slow startup caused by HuggingFace redirects
+
+# Set timeout for HuggingFace downloads (default: 10s, can be overridden with HF_HUB_TIMEOUT env var)
+_hf_timeout = int(os.getenv("HF_HUB_TIMEOUT", "30"))
+os.environ.setdefault("HF_HUB_TIMEOUT", str(_hf_timeout))
+
+# Enable high-performance transfer with Xet for faster repeated downloads
+os.environ.setdefault("HF_XET_HIGH_PERFORMANCE", "1")
+
+# Reduce verbosity from HuggingFace library
+os.environ.setdefault("HF_HUB_VERBOSITY", "error")
+
+print(f"⚙️  HuggingFace Hub configured: timeout={_hf_timeout}s")
+# ==========================================
+
 # Allow loading of truncated images (fixes "image file is truncated" errors)
 ImageFile.LOAD_TRUNCATED_IMAGES = True
 
@@ -106,26 +123,37 @@ class ModelCache:
         
         model_config = MODELS[model_id]
         
-        # Download model file
-        model_path = huggingface_hub.hf_hub_download(
-            model_config.repo, 
-            model_config.model_file, 
-            subfolder=model_config.subfolder
-        )
-        
-        # Load tag data if available
-        tag_data = None
-        if model_config.label_filename:
-            csv_path = huggingface_hub.hf_hub_download(
+        # Download model files in parallel for better performance with HuggingFace redirects
+        def _download_file(filename):
+            return huggingface_hub.hf_hub_download(
                 model_config.repo, 
-                model_config.label_filename, 
+                filename, 
                 subfolder=model_config.subfolder
             )
+        
+        tag_data = None
+        csv_path = None
+        
+        # Use ThreadPoolExecutor to download model and labels in parallel
+        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as executor:
+            model_future = executor.submit(_download_file, model_config.model_file)
             
-            if csv_path.lower().endswith('.json'):
-                tag_data = load_tags_from_json(csv_path)
-            else:
-                tag_data = load_tags_from_csv(csv_path)
+            # Only download label file if configured
+            label_future = None
+            if model_config.label_filename:
+                label_future = executor.submit(_download_file, model_config.label_filename)
+            
+            # Wait for model download
+            model_path = model_future.result()
+            
+            # Wait for label download if applicable
+            if label_future:
+                csv_path = label_future.result()
+                
+                if csv_path.lower().endswith('.json'):
+                    tag_data = load_tags_from_json(csv_path)
+                else:
+                    tag_data = load_tags_from_csv(csv_path)
         
         # Check CUDA availability
         cuda_available = False
@@ -293,6 +321,28 @@ def download_model(model_repo, model_id):
     model_config = MODELS[model_id]
     csv_path = huggingface_hub.hf_hub_download(model_repo, model_config.label_filename, subfolder=model_config.subfolder)
     model_path = huggingface_hub.hf_hub_download(model_repo, model_config.model_file, subfolder=model_config.subfolder)
+    return csv_path, model_path
+
+
+def download_model_parallel(model_repo, model_id):
+    """
+    Download model files in parallel (labels and model file concurrently).
+    This is faster than sequential downloads, especially with HuggingFace redirects.
+    """
+    model_config = MODELS[model_id]
+    
+    def _download_file(repo, filename, subfolder):
+        return huggingface_hub.hf_hub_download(repo, filename, subfolder=subfolder)
+    
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as executor:
+        # Start both downloads in parallel
+        label_future = executor.submit(_download_file, model_repo, model_config.label_filename, model_config.subfolder)
+        model_future = executor.submit(_download_file, model_repo, model_config.model_file, model_config.subfolder)
+        
+        # Wait for both to complete
+        csv_path = label_future.result()
+        model_path = model_future.result()
+    
     return csv_path, model_path
 
 # Image preprocessing function / Memproses gambar

@@ -28,6 +28,7 @@ import shutil
 from datetime import datetime
 import time
 import logging
+import concurrent.futures
 
 from gui import create_interface
 
@@ -53,6 +54,10 @@ MAX_CONCURRENT_TAGGING_TASKS = 4
 ESTIMATED_TAGGING_TIME_SECONDS = 0.5
 QUEUE_TIMEOUT_SECONDS = 15.0
 MAX_QUEUED_REQUESTS = max(1, int((QUEUE_TIMEOUT_SECONDS / ESTIMATED_TAGGING_TIME_SECONDS) * MAX_CONCURRENT_TAGGING_TASKS))
+
+# Parallel model downloads during prefetch
+# Control with AI_TAGGER_PARALLEL_DOWNLOADS env var (default: 3 to avoid overwhelming HuggingFace)
+MAX_PARALLEL_MODEL_DOWNLOADS = max(1, int(os.getenv("AI_TAGGER_PARALLEL_DOWNLOADS", "3")))
 
 request_semaphore = asyncio.Semaphore(MAX_CONCURRENT_TAGGING_TASKS)
 request_queue: asyncio.Queue[asyncio.Task[Any]] = asyncio.Queue(maxsize=MAX_QUEUED_REQUESTS)
@@ -843,17 +848,49 @@ API Documentation: http://localhost:PORT/docs
     print(f"🔧 Model: {ai_tagger.MODELS[args.model].name}")
     print(f"📚 API Documentation: http://localhost:{args.port}/docs")
     
-    # Prefetch all models BEFORE starting uvicorn
-    print(f"\n⏳ Prefetching all {len(ai_tagger.MODELS)} model files...")
+    # Prefetch all models BEFORE starting uvicorn using parallel downloads
+    print(f"\n⏳ Prefetching all {len(ai_tagger.MODELS)} model files (parallel={MAX_PARALLEL_MODEL_DOWNLOADS})...")
     total_models = len(ai_tagger.MODELS)
-    for idx, model_id in enumerate(ai_tagger.MODELS.keys(), 1):
+    
+    def prefetch_model(args_tuple):
+        """Helper function to prefetch a single model"""
+        idx, model_id = args_tuple
         try:
-            print(f"   [{idx}/{total_models}] Downloading {model_id}...", end=" ", flush=True)
             model_config = ai_tagger.MODELS[model_id]
-            ai_tagger.download_model(model_config.repo, model_id)
-            print("✅")
+            # Use parallel downloads within each model
+            ai_tagger.download_model_parallel(model_config.repo, model_id)
+            return idx, model_id, True, None
         except Exception as e:
-            print(f"❌ Error: {e}")
+            return idx, model_id, False, str(e)
+    
+    # Use ThreadPoolExecutor to download multiple models in parallel
+    model_ids = list(ai_tagger.MODELS.keys())
+    indexed_models = list(enumerate(model_ids, 1))
+    
+    try:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=MAX_PARALLEL_MODEL_DOWNLOADS) as executor:
+            # Submit all download tasks
+            futures = {executor.submit(prefetch_model, item): item for item in indexed_models}
+            
+            # Process results as they complete
+            completed = 0
+            for future in concurrent.futures.as_completed(futures):
+                idx, model_id, success, error = future.result()
+                completed += 1
+                status = "✅" if success else f"❌ {error}"
+                print(f"   [{idx}/{total_models}] {model_id}... {status}")
+    except Exception as e:
+        print(f"\n❌ Error during parallel prefetch: {e}")
+        # Fallback to sequential download
+        print("⚠️  Falling back to sequential model downloads...")
+        for idx, model_id in enumerate(ai_tagger.MODELS.keys(), 1):
+            try:
+                print(f"   [{idx}/{total_models}] Downloading {model_id}...", end=" ", flush=True)
+                model_config = ai_tagger.MODELS[model_id]
+                ai_tagger.download_model(model_config.repo, model_id)
+                print("✅")
+            except Exception as e:
+                print(f"❌ Error: {e}")
     
     print(f"\n✅ All model files prefetched successfully!\n")
     
