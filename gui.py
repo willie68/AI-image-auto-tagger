@@ -264,7 +264,9 @@ def launch_ui(share=False, server_name="127.0.0.1", server_port=7860, model=None
         inbrowser=True,
         share=share,
         server_name=server_name,
-        server_port=server_port
+        server_port=server_port,
+        analytics_enabled=False,
+        show_tips=False
     )
 
 
