@@ -18,6 +18,13 @@ services:
               count: 1
               capabilities: [gpu]
     
+
+    logging:
+      driver: loki
+      options:
+        loki-url: "http://localhost:9428/insert/loki/api/v1/push"
+        loki-batch-size: "400"
+        
     # Port mapping
     ports:
       - "8765:8765"
@@ -37,6 +44,7 @@ services:
       - CUDA_VISIBLE_DEVICES=0
       - ORT_CUDA_VERBOSE=1
       - PYTHONUNBUFFERED=1
+      - GRADIO_ANALYTICS_ENABLED=False
       - AI_TAGGER_MAX_CACHED_MODELS=1
       - HF_HOME=/data/.cache/huggingface
       - HUGGINGFACE_HUB_CACHE=/data/.cache/huggingface/hub
