@@ -1,0 +1,65 @@
+info:
+  name: Tag Image (Multipart Upload)
+  type: http
+  seq: 4
+
+http:
+  method: POST
+  url: http://localhost:8765/tag-upload
+  headers:
+    - name: X-apikey
+      value: 6a6af8f33a82e89362eed3fc
+    - name: x-apikey
+      value: ljdshgsfdjh
+      disabled: true
+  body:
+    type: multipart-form
+    data:
+      - name: file
+        type: file
+        value:
+          - postman-cloud:///1eed00a6-0f6a-4010-a657-e7127a47ade7
+          - /C:/Users/w.klaas/Desktop/ruthe-dicke-finger.jpg
+        description: Image file to upload (jpg, png, gif, webp, bmp, tiff)
+      - name: model
+        type: text
+        value: wd-eva-v3
+        description: "Model ID (optional): wd-vit-v3, wd-vit-large-v3, wd-eva-v3, wd-swinv2-v3, wd-convnext-v3, camie-tagger-v2"
+      - name: general_thresh
+        type: text
+        value: "0.35"
+        description: General tag threshold (0.0-1.0)
+      - name: character_thresh
+        type: text
+        value: "0.85"
+        description: Character tag threshold (0.0-1.0)
+      - name: hide_rating_tags
+        type: text
+        value: "false"
+        description: Hide rating tags (true/false)
+      - name: character_tags_first
+        type: text
+        value: "false"
+        description: Place character tags first (true/false)
+      - name: remove_separator
+        type: text
+        value: "false"
+        description: Remove underscore separator in tags (true/false)
+      - name: hierarchical_prefix
+        type: text
+        value: wd
+        description: Prefix for hierarchical XMP tags (e.g., 'wd', 'ram', 'st')
+      - name: save_xmp
+        type: text
+        value: "false"
+        description: Save tags to XMP sidecar file (true/false)
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: Tag an image by uploading it as multipart form data. Supports multi-model selection. Select your image file in the 'file' parameter.

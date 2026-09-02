@@ -1,0 +1,36 @@
+info:
+  name: Tag Batch (Directory)
+  type: http
+  seq: 3
+
+http:
+  method: POST
+  url: http://localhost:8765/tag-batch
+  headers:
+    - name: Content-Type
+      value: application/json
+  body:
+    type: json
+    data: |-
+      {
+        "image_path": "C:\\Users\\YourUser\\Pictures",
+        "model": "wd-eva-v3",
+        "general_thresh": 0.35,
+        "character_thresh": 0.85,
+        "hide_rating_tags": false,
+        "character_tags_first": false,
+        "remove_separator": false,
+        "hierarchical_prefix": "wd",
+        "save_xmp": true,
+        "overwrite_tags": false
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: "Tag all images in a directory (recursive). Optional: specify model parameter for batch processing"
