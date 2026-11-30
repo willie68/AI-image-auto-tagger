@@ -1,0 +1,14 @@
+opencollection: 1.0.0
+
+info:
+  name: AI Image Auto Tagger API
+
+docs:
+  content: API collection for AI Image Auto Tagger with multi-model support and multipart upload
+  type: text/markdown
+bundled: false
+extensions:
+  bruno:
+    ignore:
+      - node_modules
+      - .git
