@@ -185,7 +185,7 @@ class ModelCache:
                 # Passen Sie diesen Wert an, falls das Modell mehr braucht
                 'gpu_mem_limit': str(3 * 1024 * 1024 * 1024), 
                 # Nutzt sparsamere Algorithmen für Faltungen
-                'cudnn_conv_algo_search': 'DEFAULT'
+                'cudnn_conv_algo_search': 'HEURISTIC'
             }
             providers = [('CUDAExecutionProvider', cuda_options), 'CPUExecutionProvider']
         else:
