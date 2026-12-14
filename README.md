@@ -49,15 +49,17 @@ Eva/WD Tagging Models use ONNX Runtime with GPU acceleration via CUDAExecutionPr
 - **GPU Enabled**: ~2-5 seconds per image
 - **CPU Only**: ~15-20 seconds per image (4-6x slower)
 
-Installation: See [DEVELOPMENT.md](DEVELOPMENT.md#troubleshooting) for GPU setup.
+GPU setup is in [Installation](#-installation) below. A current NVIDIA driver is enough. The CUDA Toolkit is not required.
 
 ## 📥 Installation
 
 ### Requirements
 
-- Python 3.10+ 
-- CUDA-capable GPU (optional)
+- Python 3.10+
+- NVIDIA Game Ready or Studio driver whose `nvidia-smi` reports CUDA Version 13.x (optional GPU; CPU fallback works without it)
 - ExifTool 12.15+ (for metadata writing)
+
+CUDA runtime libraries (cuBLAS, cuDNN) come from the Python wheels in `requirements.txt`. Do not install the CUDA Toolkit for this project. If an older Toolkit is still on `PATH` or in `CUDA_PATH` / `CUDA_PATH_V13_0` / `CUDA_PATH_V13_1`, remove those entries so the loader does not search the uninstalled `bin` directories.
 
 ### Setup
 
@@ -78,31 +80,13 @@ Installation: See [DEVELOPMENT.md](DEVELOPMENT.md#troubleshooting) for GPU setup
    source .venv/bin/activate
    ```
 
-3. Install requirements (for GPU/CUDA Support)
-   First install pytorch for Cuda support (here we install everything for the latest cuda 13)
-
-   ``` 
-   pip install torch torchvision --index-url https://download.pytorch.org/whl/cu130
-   ```
-
-   Second install onnxruntime for cuda
-   see https://onnxruntime.ai/docs/install/#nightly-for-cuda-13x
-
-   ```shell
-   pip install coloredlogs flatbuffers numpy packaging protobuf sympy
-   pip install --pre --index-url https://aiinfra.pkgs.visualstudio.com/PublicPackages/_packaging/ort-cuda-13-nightly/pypi/simple/ onnxruntime-gpu
-   ```
-
-   
-
-4. **Install base requirements**
+3. **Install requirements**
 
    ```bash
    pip install -r requirements.txt
    ```
 
-5. **Optional: Optimize PyTorch for your system**
-   Visit https://pytorch.org/get-started/locally/ for GPU-accelerated versions
+   This installs `torch==2.14.1+cu130` from the PyTorch CUDA 13 index and `onnxruntime-gpu[cuda,cudnn]` from PyPI. Both ship the CUDA 13 runtime, so no separate Toolkit or ONNX nightly index is required.
 
 ### Verify Installation
 
@@ -189,16 +173,16 @@ MIN_FILE_SIZE_BYTES=1024
 
 ### GPU Not Detected
 ```bash
-# Check ONNX Runtime providers
-python test_cpu_config.py
-
-# Expected: CUDAExecutionProvider available
+nvidia-smi
+python verify_installation.py
 ```
 
-If not available:
-1. Install CUDA 13.1 from NVIDIA
-2. Install NVIDIA drivers
-3. Reinstall: `pip install --force-reinstall onnxruntime-gpu`
+`nvidia-smi` must show CUDA Version 13.x. `verify_installation.py` preloads the cuBLAS/cuDNN DLLs from the venv and reports whether PyTorch sees the GPU.
+
+If the GPU is missing:
+1. Install a current NVIDIA Game Ready or Studio driver (CUDA 13.x). The CUDA Toolkit is not required.
+2. Remove leftover `CUDA_PATH`, `CUDA_PATH_V13_0`, `CUDA_PATH_V13_1`, and Toolkit `bin` directories from `PATH`.
+3. Reinstall the wheels: `pip install -r requirements.txt`
 
 ### ImportError: Could not import module 'pipeline'
 ```bash
@@ -215,7 +199,7 @@ netstat -ano | findstr :8765
 python server.py --port 9000
 ```
 
-For detailed troubleshooting, see [DEVELOPMENT.md](DEVELOPMENT.md#troubleshooting)
+GPU checks are in the section above. Start the server with `python server.py --port 8765`.
 
 ## 🔄 Output Modes
 
@@ -284,7 +268,6 @@ python command.py \
 ## 📚 Documentation
 
 - **This README**: Installation, quick start, basic usage
-- **[DEVELOPMENT.md](DEVELOPMENT.md)**: Architecture, implementation details, history
 
 ## 📄 License
 
@@ -571,7 +554,7 @@ python server.py
 Install ExifTool from https://exiftool.org and add to PATH, or run as admin.
 
 ### CUDA not available
-Ensure compatible NVIDIA GPU and correct PyTorch version with CUDA support. For CUDA 13, see https://onnxruntime.ai/docs/install/#nightly-for-cuda-13x
+`nvidia-smi` must report CUDA Version 13.x. Runtime libraries come from `torch==2.14.1+cu130` and `onnxruntime-gpu[cuda,cudnn]` via `pip install -r requirements.txt`. A separate CUDA Toolkit is not used. Stale `CUDA_PATH` entries after uninstalling the Toolkit must be removed.
 
 ### Model selection
 See [Model Selection Guide](docs/MODELS.md) for detailed model comparison and recommendations.

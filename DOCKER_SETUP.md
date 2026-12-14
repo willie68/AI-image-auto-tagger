@@ -2,6 +2,8 @@
 
 This guide will help you run the AI Image Auto Tagger on your GTX 1660 Super GPU using Docker.
 
+The host needs an NVIDIA driver that supports CUDA 13.x (`nvidia-smi` shows CUDA Version 13.x). The CUDA Toolkit is not required on the host. Docker still needs the NVIDIA Container Toolkit so the container can see the GPU. PyTorch and ONNX Runtime load their CUDA libraries from the image wheels (`requirements.txt`).
+
 ## Prerequisites
 
 ### 1. Install NVIDIA Container Toolkit (Linux)
@@ -28,7 +30,7 @@ sudo systemctl restart docker
 
 #### Verify GPU access:
 ```bash
-docker run --rm --gpus all nvidia/cuda:12.1.0-base-ubuntu22.04 nvidia-smi
+docker run --rm --gpus all nvidia/cuda:13.2.1-base-ubuntu24.04 nvidia-smi
 ```
 
 You should see your GTX 1660 Super listed.
@@ -169,14 +171,15 @@ Should output: `CUDA available: True`
 
 ### GPU Not Detected
 
-1. Verify NVIDIA drivers are installed on host:
+1. Verify the host driver supports CUDA 13.x:
    ```bash
    nvidia-smi
    ```
+   The CUDA Version line must be 13.x. A separate CUDA Toolkit is not required.
 
 2. Check Docker can access GPU:
    ```bash
-   docker run --rm --gpus all nvidia/cuda:12.1.0-base-ubuntu22.04 nvidia-smi
+   docker run --rm --gpus all nvidia/cuda:13.2.1-base-ubuntu24.04 nvidia-smi
    ```
 
 3. Ensure NVIDIA Container Toolkit is installed and configured.

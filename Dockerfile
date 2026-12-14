@@ -1,6 +1,7 @@
-# Multi-stage Docker image for AI Image Auto Tagger with NVIDIA GPU support
-# Base: NVIDIA CUDA 13.2.1 with Ubuntu 24.04
-# Supports GTX 1660 Super and other CUDA-capable GPUs
+# AI Image Auto Tagger with NVIDIA GPU support
+# Base: NVIDIA CUDA 13.2.1 runtime (driver libs for the container).
+# PyTorch cu130 and onnxruntime-gpu[cuda,cudnn] come from requirements.txt.
+# The host needs a driver that supports CUDA 13.x. No CUDA Toolkit on the host.
 
 FROM nvidia/cuda:13.2.1-runtime-ubuntu24.04
 
@@ -35,13 +36,7 @@ RUN pip install --no-cache-dir --upgrade pip setuptools wheel
 # Copy requirements first for better layer caching
 COPY requirements.txt .
 
-# Install PyTorch with CUDA 13.2 support
-RUN pip install --no-cache-dir torch torchvision --index-url https://download.pytorch.org/whl/cu132
-
-# Install ONNX Runtime GPU
-RUN pip install --no-cache-dir onnxruntime-gpu
-
-# Install remaining Python dependencies
+# torch==2.14.1+cu130 and onnxruntime-gpu[cuda,cudnn] are pinned in requirements.txt
 RUN pip install --no-cache-dir -r requirements.txt
 
 # Copy application files with target runtime ownership to avoid expensive recursive chown

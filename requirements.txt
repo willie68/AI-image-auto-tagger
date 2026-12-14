@@ -3,12 +3,14 @@ pillow>=12.0.0
 numpy>=2.2.4
 
 # AI/ML
-#onnxruntime>=1.21.0
-torch>=2.0.0
+# CUDA 13 wheels from the PyTorch index. cuBLAS/cuDNN ship in the wheel.
+# A Game Ready / Studio driver with CUDA 13.x is enough. No CUDA Toolkit.
+--extra-index-url https://download.pytorch.org/whl/cu130
+torch==2.14.1+cu130
 huggingface-hub>=1.26.0
 
-# Optional GPU support (uncomment if needed)
-onnxruntime-gpu>=1.28.0
+# ONNX Runtime CUDA 13. Extras pull nvidia-cuda-* ~=13.0 and nvidia-cudnn-cu13 into the venv.
+onnxruntime-gpu[cuda,cudnn]>=1.28.0
 
 # Data Processing
 pandas>=2.2.3

@@ -6,6 +6,14 @@ import json
 import pandas as pd
 import torch
 import onnxruntime as rt
+
+# Load cuBLAS/cuDNN from the torch wheel or nvidia-* site-packages
+# before any InferenceSession. The CUDA Toolkit on PATH is not used.
+try:
+    rt.preload_dlls()
+except Exception as exc:
+    print(f"⚠️  CUDA/cuDNN preload skipped: {exc}")
+
 from PIL import Image, ImageFile
 
 import threading

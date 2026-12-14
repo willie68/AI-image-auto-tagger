@@ -42,15 +42,27 @@ def test_onnx_runtime():
     print_header("Testing ONNX Runtime (Eva/WD Tagging)")
     
     try:
+        import torch
         import onnxruntime as ort
         print(f"✅ ONNX Runtime {ort.__version__} imported")
-        
+        print(f"   PyTorch {torch.__version__}")
+
+        try:
+            ort.preload_dlls()
+            print("   ✅ CUDA/cuDNN DLLs preloaded from the venv wheels")
+        except Exception as exc:
+            print(f"   ⚠️  CUDA/cuDNN preload skipped: {exc}")
+
         providers = ort.get_available_providers()
         print(f"   Available providers: {providers}")
-        
-        if 'CUDAExecutionProvider' in providers:
+
+        if 'CUDAExecutionProvider' in providers and torch.cuda.is_available():
             print(f"   ✅ CUDAExecutionProvider available")
             print(f"      → Eva/WD tagging WILL use GPU (fast!)")
+            return True
+        elif 'CUDAExecutionProvider' in providers:
+            print(f"   ⚠️  CUDAExecutionProvider listed, but PyTorch does not see a GPU")
+            print(f"      → Check the NVIDIA driver (nvidia-smi CUDA Version 13.x)")
             return True
         else:
             print(f"   ⚠️  CUDAExecutionProvider NOT available")
@@ -101,7 +113,7 @@ def test_ai_tagger():
         cuda_available = torch.cuda.is_available()
         
         if cuda_available:
-            print(f"✅ CUDA available for PyTorch models")
+            print(f"✅ CUDA available for PyTorch models ({torch.cuda.get_device_name(0)})")
         else:
             print(f"⚠️  CUDA not available for PyTorch (will use CPU fallback)")
         
